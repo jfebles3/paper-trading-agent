@@ -21,6 +21,12 @@ def load(path=ROOT / "config.toml"):
                 raise ValueError(f"{key} must be between 0 and 1 (0.10 means 10%)")
         if not isinstance(limits["max_orders_per_run"], int) or limits["max_orders_per_run"] < 1:
             raise ValueError("max_orders_per_run must be a whole number of at least 1")
+        model = cfg.setdefault("coach", {}).setdefault("model", "haiku")
+        if not isinstance(model, str) or not model.strip():
+            raise ValueError('coach model must be a model name, like "haiku" or "sonnet"')
+        calls = cfg["coach"].setdefault("calls_per_hour", 30)
+        if not isinstance(calls, int) or calls < 1:
+            raise ValueError("coach calls_per_hour must be a whole number of at least 1")
     except KeyError as e:
         raise ValueError(f"{path.name} is missing {e}") from None
     except ValueError as e:

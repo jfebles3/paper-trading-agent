@@ -10,6 +10,7 @@ import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 import agent
+import coach
 from test_agent import FakeBroker
 
 
@@ -58,6 +59,44 @@ class TerminalTests(unittest.TestCase):
         at = self.app()
         next(b for b in at.button if b.label == "Cancel").click().run()
         self.assertEqual(self.broker.orders, [])
+
+    def test_explain_chart_asks_coach_and_keeps_answer(self):
+        with mock.patch("coach.ask", return_value="Price is above both averages.") as ask:
+            at = self.app()
+            next(b for b in at.button if b.label == "Explain this chart").click().run()
+            self.assertIn("AAPL daily chart", ask.call_args.args[0])
+            self.assertIn("Price is above both averages.", [m.value for m in at.markdown])
+            at.text_area[0].input("still there?").run()  # any other click reruns the page
+            self.assertIn("Price is above both averages.", [m.value for m in at.markdown])
+
+    def test_coach_error_is_shown_not_crashing(self):
+        with mock.patch("coach.ask", side_effect=coach.CoachError("Log in once")):
+            at = self.app()
+            next(b for b in at.button if b.label == "Ask the coach about this trade").click().run()
+        self.assertFalse(at.exception)
+        self.assertIn("Coach unavailable: Log in once", at.error[0].value)
+
+    def test_off_topic_is_refused_and_logged(self):
+        with mock.patch("coach.ask", side_effect=coach.OffTopic(coach.OFF_TOPIC)):
+            at = self.app()
+            next(b for b in at.button if b.label == "Explain this chart").click().run()
+        self.assertEqual(at.warning[0].value, coach.OFF_TOPIC)
+        entry = json.loads(self.log.read_text())
+        self.assertEqual((entry["type"], entry["button"]), ("coach_refusal", "Explain this chart"))
+        self.assertIn("AAPL daily chart", entry["prompt"])
+
+    def test_reason_box_is_capped(self):
+        self.assertEqual(self.app().text_area[0].max_chars, coach.MAX_TEXT_CHARS)
+
+    def test_review_trade_from_journal(self):
+        self.log.write_text(json.dumps({"type": "order", "time": "2026-12-01T15:00:00+00:00", "source": "manual",
+                                        "symbol": "MSFT", "side": "buy", "qty": 2, "price": 200.0,
+                                        "status": "submitted", "reason": "uptrend"}) + "\n")
+        with mock.patch("coach.ask", return_value="Good plan.") as ask:
+            at = self.app()
+            next(b for b in at.button if b.label == "Review this trade").click().run()
+        self.assertIn("My reason at the time: <learner_text>uptrend</learner_text>", ask.call_args.args[0])
+        self.assertIn("Days since: 6.", ask.call_args.args[0])
 
     def test_missing_keys_shows_setup(self):
         mock.patch.stopall()  # use the real broker class, with no keys set

@@ -1,4 +1,4 @@
-"""Paper trading terminal: chart, order ticket, positions and a trade journal.
+"""Paper trading terminal: chart, order ticket, positions, a trade journal and an AI coach.
 
 Run: streamlit run terminal.py
 Every order goes through the same guardrails as the agent's.
@@ -10,8 +10,9 @@ import pandas as pd
 import streamlit as st
 
 import agent
+import coach
 import guardrails
-from config import load_dotenv
+from config import load as load_config, load_dotenv
 from indicators import rsi, sma
 
 st.set_page_config(page_title="Paper Trading Terminal", layout="wide")
@@ -69,6 +70,24 @@ def price_charts(df):
     return candles, rsi_chart, volume
 
 
+def coach_panel(key, label, make_prompt):
+    """A button that asks the coach. The answer stays on screen until key changes (a new symbol, order or trade)."""
+    answers = st.session_state.setdefault("coach", {})
+    if st.button(label, key=f"coach-{label}", help="Runs Claude Code on your Claude plan. Takes a few seconds."):
+        settings, prompt = load_config()["coach"], make_prompt()
+        with st.spinner("The coach is thinking..."):
+            try:
+                answers[key] = coach.ask(prompt, settings["model"], settings["calls_per_hour"])
+            except coach.OffTopic as e:
+                agent.log({"type": "coach_refusal", "button": label, "prompt": prompt}, agent.LOG_PATH)
+                st.warning(str(e))
+            except coach.CoachError as e:
+                st.error(f"Coach unavailable: {e}")
+    if key in answers:
+        with st.container(border=True):
+            st.markdown(answers[key])
+
+
 def read_journal():
     if not agent.LOG_PATH.exists():
         return []
@@ -115,6 +134,8 @@ with trade_tab:
             last = bars.iloc[-1]
             st.caption(f"Last close ${last['close']:,.2f} · SMA 50 ${last['SMA 50']:,.2f} · "
                        f"SMA 200 ${last['SMA 200']:,.2f} · RSI {last['RSI']:.0f}")
+            coach_panel(f"chart:{symbol}:{last['date']:%Y-%m-%d}", "Explain this chart",
+                        lambda: coach.explain_chart_prompt(symbol, coach.chart_facts(bars)))
         with st.expander("What do these lines mean?"):
             st.markdown(INDICATOR_HELP)
 
@@ -136,7 +157,7 @@ with trade_tab:
                                               value=round(price * 1.10, 2), format="%.2f")
         if st.session_state.pop("clear_reason", False):  # empty the box after a sent order, before it's drawn
             st.session_state.reason = ""
-        reason = st.text_area("Why this trade?", key="reason",
+        reason = st.text_area("Why this trade?", key="reason", max_chars=coach.MAX_TEXT_CHARS,
                               placeholder="Your plan: why now, and when you'll get out.")
 
         entry = limit_price or price
@@ -157,6 +178,10 @@ with trade_tab:
             st.error(f"Blocked: {blocked}")
         elif not reason.strip():
             st.info("Write why you're making this trade to place it.")
+
+        coach_panel(f"check:{json.dumps(order)}:{reason.strip()}", "Ask the coach about this trade",
+                    lambda: coach.check_trade_prompt(coach.order_facts(order, price, equity), reason.strip(),
+                                                     "No price history." if bars.empty else coach.chart_facts(bars)))
 
         if st.button("Place order", type="primary", disabled=bool(blocked) or not reason.strip()):
             # "type" in the log means the event type; the order's own type goes in order_type.
@@ -229,3 +254,10 @@ with journal_tab:
         columns = [c for c in ("time", "source", "side", "qty", "symbol", "order_type", "price", "status", "reason", "why")
                    if c in df]
         st.dataframe(df[columns], hide_index=True, width="stretch")
+
+        st.subheader("Review a trade with the coach")
+        trades = {f"{e.get('time', '')[:16].replace('T', ' ')} · {e.get('side')} {e.get('qty')} {e.get('symbol')} "
+                  f"· {e.get('status')}": e for e in entries[::-1]}
+        picked = trades[st.selectbox("Trade", list(trades))]
+        coach_panel(f"review:{picked.get('time')}:{picked.get('symbol')}", "Review this trade",
+                    lambda: coach.review_trade_prompt(picked, coach.since_facts(load_bars(picked["symbol"]), picked)))

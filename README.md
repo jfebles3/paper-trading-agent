@@ -6,6 +6,8 @@ The model decides *what it wants to do*. The code decides *what it's allowed to 
 
 It also comes with a **trading terminal**, a local web app where you place paper trades yourself: a price chart with indicators, an order ticket with stop-loss and take-profit, your positions against SPY, and a journal of every order. Your orders go through the same limits as the agent's.
 
+The terminal has an **AI coach** for beginners. It can explain the chart, check your trade plan before you send it, and review a trade from your journal afterwards. It never places orders. It runs [Claude Code](https://claude.com/claude-code) (`claude -p`) on your Claude Pro or Max subscription, so it needs no API key and costs nothing extra. The numbers it talks about (moving averages, RSI, risk per trade) are computed in code, and the coach explains them.
+
 ## How it works
 
 ```
@@ -23,11 +25,12 @@ Alpaca paper API ──► order logged to logs/decisions.jsonl
 |---|---|
 | `agent.py` | The tool-calling loop, tool definitions, logging, CLI |
 | `terminal.py` | The trading terminal (Streamlit) |
+| `coach.py` | The AI coach: builds the questions from computed facts and asks Claude Code |
 | `config.toml` | The limits: watchlist, position cap, orders per run, daily loss limit. Edit this, not the code |
 | `guardrails.py` | Checks each order against the limits. Pure functions, no network |
 | `broker.py` | Tiny Alpaca client (standard library only), hard-coded to the paper URL |
 | `indicators.py` | Moving averages and RSI for the chart |
-| `test_agent.py`, `test_terminal.py` | Offline tests for the limits, the agent loop and the terminal, using a fake broker and a fake model |
+| `test_agent.py`, `test_terminal.py`, `test_coach.py` | Offline tests for the limits, the agent loop and the terminal, using a fake broker and a fake model |
 
 ## Guardrails
 
@@ -52,8 +55,9 @@ Blocked orders aren't errors. The reason goes back to the model so it can adjust
 Needs Python 3.11 or newer.
 
 1. Make a free [Alpaca](https://alpaca.markets) account and create **paper trading** API keys.
-2. For the agent only: sign in to the Claude API with `ant auth login`, or set `ANTHROPIC_API_KEY`. The terminal doesn't use Claude.
-3. Install and configure:
+2. For the coach: install [Claude Code](https://claude.com/claude-code) and run `claude auth login` once with your Claude subscription. Pick the model in `config.toml` (`haiku` is fastest and uses the least of your plan).
+3. For the agent only: sign in to the Claude API with `ant auth login`, or set `ANTHROPIC_API_KEY`. The agent uses the paid API, not your subscription.
+4. Install and configure:
 
 ```powershell
 python -m venv .venv
@@ -71,7 +75,7 @@ python agent.py             # sends allowed orders to the paper account
 python -m unittest -v       # offline tests, no keys needed
 ```
 
-Each agent run costs a few cents of Claude API usage. The terminal is free. Every order (yours or the agent's, allowed or blocked) and each agent run's summary are appended to `logs/decisions.jsonl`, which the terminal's Journal tab shows.
+Each agent run costs a few cents of Claude API usage. The terminal and its coach cost nothing extra; each coach answer counts toward your Claude plan's usage limits. Every order (yours or the agent's, allowed or blocked) and each agent run's summary are appended to `logs/decisions.jsonl`, which the terminal's Journal tab shows.
 
 ## How this was built
 
