@@ -52,6 +52,21 @@ _recent_calls = deque()  # start times of coach calls in this process, for calls
 LOGIN_HELP = "Log in once: open a terminal and run `claude auth login`, then try again."
 
 
+def status():
+    """(ready, message) for the setup checklist: is Claude Code installed and logged in?"""
+    exe = shutil.which("claude")
+    if not exe:
+        return False, "Claude Code isn't installed. The AI coach needs it (and a Claude Pro or Max plan)."
+    try:
+        out = subprocess.run([exe, "auth", "status"], capture_output=True, text=True, encoding="utf-8", timeout=30)
+        info = json.loads(out.stdout)
+    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
+        return False, f"Claude Code is installed but didn't answer. {LOGIN_HELP}"
+    if not info.get("loggedIn"):
+        return False, f"Claude Code is installed but not logged in. {LOGIN_HELP}"
+    return True, f"Ready (Claude {str(info.get('subscriptionType') or '').title() or 'plan'})."
+
+
 class CoachError(RuntimeError):
     pass
 

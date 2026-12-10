@@ -4,6 +4,7 @@ Run: streamlit run terminal.py
 Every order goes through the same guardrails as the agent's.
 """
 import json
+import os
 
 import altair as alt
 import pandas as pd
@@ -12,16 +13,25 @@ import streamlit as st
 import agent
 import coach
 import guardrails
-from config import load as load_config, load_dotenv
+from config import load as load_config, load_dotenv, save_env
 from indicators import CHART_BARS, PATTERNS, add_all, levels, likely_range, pattern_record, range_record, signal
 
 st.set_page_config(page_title="Paper Trading Terminal", layout="wide")
 load_dotenv()
 
-SETUP = """**Setup**
-1. Make a free account at [alpaca.markets](https://alpaca.markets) and create **paper trading** API keys.
-2. In this folder, copy `.env.example` to `.env` and paste the two keys into it.
-3. Restart the terminal."""
+ALPACA_STEPS = """1. Sign up free at [alpaca.markets](https://app.alpaca.markets/signup). A paper (fake money) account
+   needs no bank details and no deposit.
+2. Log in. At the top left, make sure the account switcher says **Paper**, not Live.
+3. On the home page, find **API Keys** and click **Generate New Keys**.
+4. Copy the **Key** and the **Secret** into the boxes below. The secret is only shown once, so if you lose it,
+   generate new keys."""
+
+CLAUDE_STEPS = """The AI coach is optional; the terminal works without it. It needs a **Claude Pro or Max** plan
+(claude.ai) and the free **Claude Code** program:
+1. Install Claude Code: follow the Windows steps at [claude.com/claude-code](https://claude.com/claude-code).
+2. Open the Start menu, type **PowerShell**, open it and run `claude auth login`. Log in with your Claude account
+   in the browser page that opens.
+3. Come back here and press **Check again**."""
 
 INDICATOR_HELP = """- **Candles**: each one is a day (or 5 / 15 minutes). Green closed higher than it opened, red lower.
 - **SMA 50 / SMA 200**: average close over the last 50 / 200 candles. Price above them suggests an uptrend, below a downtrend.
@@ -260,6 +270,56 @@ def chart_panel(symbol, timeframe, bar, chart_name, advanced):
         st.markdown(INDICATOR_HELP)
 
 
+@st.cache_data(ttl=600, show_spinner="Checking Claude Code...")
+def coach_status():
+    return coach.status()
+
+
+def coach_checklist():
+    ready, message = coach_status()
+    st.markdown(f"**AI coach:** {':green[' if ready else ':orange['}{message}]")
+    if not ready:
+        st.markdown(CLAUDE_STEPS)
+    if st.button("Check again", key="check-claude"):
+        coach_status.clear()
+        st.rerun()
+
+
+def setup_page(error):
+    """Shown until the terminal can reach Alpaca: connect a paper account by pasting its keys."""
+    st.title("Welcome to your paper trading terminal")
+    st.markdown("You'll practice trading with **fake money** on a free Alpaca paper account. "
+                "Connect one to start: it takes about five minutes.")
+    with st.container(border=True):
+        st.subheader("1. Connect your Alpaca paper account")
+        st.markdown(ALPACA_STEPS)
+        with st.form("keys"):
+            key_id = st.text_input("Key").strip()
+            secret = st.text_input("Secret", type="password").strip()
+            if st.form_submit_button("Connect", type="primary"):
+                if not (key_id and secret):
+                    st.error("Paste both the key and the secret.")
+                else:
+                    from broker import AlpacaPaper, KEYS
+                    os.environ.update(dict(zip(KEYS, (key_id, secret))))
+                    try:
+                        AlpacaPaper().account()
+                    except (RuntimeError, OSError) as e:
+                        for k in KEYS:
+                            os.environ.pop(k, None)
+                        st.error(f"Alpaca didn't accept these keys. Check you copied paper keys, not live ones. ({e})")
+                    else:
+                        save_env(dict(zip(KEYS, (key_id, secret))))  # remembered for next time, in .env on this PC
+                        get_broker.clear()
+                        st.rerun()
+        st.caption("The keys are saved only on this computer, in the .env file in this folder.")
+    with st.container(border=True):
+        st.subheader("2. The AI coach (optional)")
+        coach_checklist()
+    with st.expander("Details of the connection problem"):
+        st.code(error, language=None)
+
+
 def coach_panel(key, label, make_prompt):
     """A button that asks the coach. The answer stays on screen until key changes (a new symbol, order or trade)."""
     answers = st.session_state.setdefault("coach", {})
@@ -292,8 +352,7 @@ try:
     account, positions = broker.account(), broker.positions()
     open_orders, market_open = broker.open_orders(), broker.market_open()
 except (RuntimeError, OSError) as e:  # missing/wrong keys or no connection
-    st.error(f"Can't reach Alpaca: {e}")
-    st.markdown(SETUP)
+    setup_page(str(e))
     st.stop()
 
 equity = account["equity"]
@@ -302,6 +361,8 @@ with st.sidebar:
     st.metric("Cash", f"${account['cash']:,.2f}")
     st.metric("Buying power", f"${account['buying_power']:,.2f}")
     st.write(f"Market is **{'open' if market_open else 'closed'}**.")
+    with st.expander("Setup"):
+        coach_checklist()
     advanced = st.toggle("Advanced view", help="Shows every indicator (MACD, Bollinger Bands, candle patterns...). "
                          "The beginner view keeps the chart to a few.")
     st.caption("Alpaca paper account: fake money. Nothing here is investment advice.")

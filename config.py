@@ -40,3 +40,16 @@ def load_dotenv(path=ROOT / ".env"):
             if "=" in line and not line.lstrip().startswith("#"):
                 key, value = line.split("=", 1)
                 os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
+
+
+def save_env(values, path=ROOT / ".env"):
+    """Set keys in .env (creating it if needed), keeping every other line, and in this process."""
+    lines = path.read_text().splitlines() if path.exists() else []
+    todo = dict(values)
+    for i, line in enumerate(lines):
+        key = line.split("=", 1)[0].strip()
+        if "=" in line and not line.lstrip().startswith("#") and key in todo:
+            lines[i] = f"{key}={todo.pop(key)}"
+    lines += [f"{k}={v}" for k, v in todo.items()]
+    path.write_text("\n".join(lines) + "\n")
+    os.environ.update(values)

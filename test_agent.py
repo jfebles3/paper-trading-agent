@@ -120,6 +120,14 @@ class ConfigTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing 'watchlist'"):
             config.load(self.write("[limits]\n" + base.split("\n", 1)[1]))
 
+    def test_save_env_keeps_other_lines(self):
+        env = Path(tempfile.mkdtemp()) / ".env"
+        env.write_text("# keys\nALPACA_API_KEY_ID=\nOTHER=1\n")
+        with mock.patch.dict(os.environ, {}, clear=False):
+            config.save_env({"ALPACA_API_KEY_ID": "k", "ALPACA_API_SECRET_KEY": "s"}, env)
+            self.assertEqual(os.environ["ALPACA_API_SECRET_KEY"], "s")
+        self.assertEqual(env.read_text(), "# keys\nALPACA_API_KEY_ID=k\nOTHER=1\nALPACA_API_SECRET_KEY=s\n")
+
     def test_dotenv_strips_quotes(self):
         env = Path(tempfile.mkdtemp()) / ".env"
         env.write_text('PTA_TEST_KEY="abc"\n# comment\n')

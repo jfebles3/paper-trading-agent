@@ -22,7 +22,8 @@ class TerminalTests(unittest.TestCase):
         self.broker = FakeBroker()
         self.log = Path(tempfile.mkdtemp()) / "log.jsonl"
         for patch in (mock.patch("broker.AlpacaPaper", lambda: self.broker),
-                      mock.patch.object(agent, "LOG_PATH", self.log)):
+                      mock.patch.object(agent, "LOG_PATH", self.log),
+                      mock.patch("coach.status", return_value=(True, "Ready (Claude Pro)."))):
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -157,7 +158,27 @@ class TerminalTests(unittest.TestCase):
         mock.patch.stopall()  # use the real broker class, with no keys set
         with mock.patch.dict(os.environ, {}, clear=True), mock.patch("config.load_dotenv"):
             at = AppTest.from_file("terminal.py", default_timeout=30).run()
-        self.assertIn("Copy .env.example to .env", at.error[0].value)
+        self.assertIn("Copy .env.example to .env", at.code[0].value)  # the details, under the welcome
+        self.assertEqual(at.title[0].value, "Welcome to your paper trading terminal")
+
+    def test_setup_form_checks_keys_then_saves_them(self):
+        def alpaca():
+            if os.environ.get("ALPACA_API_KEY_ID") != "good":
+                raise RuntimeError("Alpaca returned 401: unauthorized.")
+            return self.broker
+        with mock.patch.dict(os.environ, {}, clear=True), mock.patch("config.load_dotenv"), \
+                mock.patch("broker.AlpacaPaper", alpaca), mock.patch("config.save_env") as save:
+            at = AppTest.from_file("terminal.py", default_timeout=30).run()
+            at.text_input[0].input("bad")
+            at.text_input[1].input("secret")
+            at.button[0].click().run()
+            self.assertIn("didn't accept these keys", at.error[0].value)
+            save.assert_not_called()
+            at.text_input[0].input("good")
+            at.button[0].click().run()
+            save.assert_called_once_with({"ALPACA_API_KEY_ID": "good", "ALPACA_API_SECRET_KEY": "secret"})
+            self.assertFalse(at.exception, at.exception)
+            self.assertEqual(at.tabs[0].label, "Trade")  # connected: the terminal shows
 
 
 if __name__ == "__main__":

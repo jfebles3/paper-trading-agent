@@ -143,6 +143,20 @@ class FactTests(unittest.TestCase):
         self.assertIn("My reason at the time: <learner_text>breakout</learner_text>", prompt)
 
 
+class StatusTests(unittest.TestCase):
+    def test_status_explains_what_is_missing(self):
+        with mock.patch("shutil.which", return_value=None):
+            self.assertEqual(coach.status()[0], False)
+        out = lambda d: subprocess.CompletedProcess([], 0, stdout=json.dumps(d), stderr="")  # noqa: E731
+        with mock.patch("shutil.which", return_value="claude"):
+            with mock.patch("subprocess.run", return_value=out({"loggedIn": False})):
+                ready, message = coach.status()
+                self.assertFalse(ready)
+                self.assertIn("claude auth login", message)
+            with mock.patch("subprocess.run", return_value=out({"loggedIn": True, "subscriptionType": "pro"})):
+                self.assertEqual(coach.status(), (True, "Ready (Claude Pro)."))
+
+
 class SuggestionTests(unittest.TestCase):
     BUY = {"on_topic": True, "action": "buy", "entry": 100.004, "stop": 97.0, "target": 106.0,
            "confidence": "medium", "answer": " Trend is up. "}
