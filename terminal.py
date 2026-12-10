@@ -13,7 +13,7 @@ import agent
 import coach
 import guardrails
 from config import load as load_config, load_dotenv
-from indicators import rsi, sma
+from indicators import CHART_BARS, PATTERNS, add_all, levels, likely_range, pattern_record, range_record, signal
 
 st.set_page_config(page_title="Paper Trading Terminal", layout="wide")
 load_dotenv()
@@ -23,10 +23,41 @@ SETUP = """**Setup**
 2. In this folder, copy `.env.example` to `.env` and paste the two keys into it.
 3. Restart the terminal."""
 
-INDICATOR_HELP = ("**SMA 50 / SMA 200**: average close over the last 50 / 200 trading days. Price above them suggests "
-                  "an uptrend, below suggests a downtrend. **RSI**: how fast price moved lately, 0 to 100. Above 70 "
-                  "it ran up fast, below 30 it dropped fast. Volume is from the IEX exchange only (free data feed), "
-                  "so it's a fraction of total market volume.")
+INDICATOR_HELP = """- **Candles**: each one is a day (or 5 / 15 minutes). Green closed higher than it opened, red lower.
+- **SMA 50 / SMA 200**: average close over the last 50 / 200 candles. Price above them suggests an uptrend, below a downtrend.
+- **EMA 9 / EMA 21**: averages that weigh recent candles more, so they turn sooner. Day traders watch the 9 crossing the 21.
+- **Bollinger Bands**: the 20-candle average plus and minus 2 standard deviations. Price at a band is stretched;
+  bands squeezing together often come before a big move.
+- **VWAP** (intraday): the average price paid today, weighted by volume. Price above it: buyers in control today.
+- **Support / resistance** (dashed lines): prices where the chart turned around at least twice. Support (green) is below
+  the price, where buyers stepped in before; resistance (red) is above, where sellers did. Price often pauses there,
+  and a clean break through one can start a bigger move. "3x" means price turned there 3 times.
+- **RSI**: how fast price moved lately, 0 to 100. Above 70 it ran up fast, below 30 it dropped fast.
+- **MACD**: the gap between the 12 and 26 candle EMAs (blue) and its 9-candle average (orange). Blue crossing above
+  orange: momentum turning up. The bars show the gap between them.
+- **Candle patterns** (triangles): classic shapes like a *hammer* (long lower wick after a drop: buyers pushed back)
+  or *engulfing* (one candle's body swallows the last one's). Each shows how often it worked on this chart.
+- **Likely range** (shaded cone on the right): where price stayed about 2 times in 3 over the next 10 candles, based
+  on how much it has been moving. It shows how far price might go, not which way.
+- **AI suggestion**: the coach reads all of this and suggests buy, sell or wait, drawn as entry (blue), stop (red)
+  and target (green). Code checks it first, and it only fills in the ticket: you decide and press Place order.
+- **Signal score**: adds one point per indicator that leans up and takes one away per indicator that leans down,
+  from -5 to +5. It summarizes the chart; it doesn't predict it.
+- **Volume** is from the IEX exchange only (free data feed), so it's a fraction of total market volume.
+- Intraday times are New York time. The market is open 9:30am to 4:00pm on weekdays."""
+
+LINE_COLORS = {"SMA 50": "#f5a623", "SMA 200": "#4a90e2", "EMA 9": "#00bcd4", "EMA 21": "#e056fd",
+               "BB upper": "#7f8c8d", "BB lower": "#7f8c8d", "VWAP": "#f1c40f"}
+OVERLAYS = {"Moving averages": ["SMA 50", "SMA 200"], "EMA 9/21": ["EMA 9", "EMA 21"],
+            "Bollinger Bands": ["BB upper", "BB lower"], "VWAP": ["VWAP"], "Support/resistance": [],
+            "Candle patterns": [], "Likely range": []}
+DEFAULT_OVERLAYS = {True: ["EMA 9/21", "VWAP", "Candle patterns", "Likely range"],  # intraday
+                    False: ["Moving averages", "Support/resistance", "Candle patterns", "Likely range"]}
+MAX_GAP = {True: 0.01, False: 0.03}  # furthest a suggested entry may be from the price: intraday, daily
+AHEAD = 10  # candles the likely range looks ahead
+
+TIMEFRAMES = {"Daily": ("1Day", "day", "daily"), "15 min": ("15Min", "bar", "15-minute"),
+              "5 min": ("5Min", "bar", "5-minute")}  # label: (Alpaca timeframe, unit for text, chart name)
 
 
 @st.cache_resource
@@ -35,15 +66,16 @@ def get_broker():
     return AlpacaPaper()
 
 
-@st.cache_data(ttl=300, show_spinner=False)
-def load_bars(symbol, days=300):
-    df = pd.DataFrame(get_broker().bars(symbol, days))
+@st.cache_data(ttl=60, show_spinner=False)
+def load_bars(symbol, count=300, timeframe="1Day"):
+    df = pd.DataFrame(get_broker().bars(symbol, count, timeframe))
     if df.empty:
         return df
-    df["date"] = pd.to_datetime(df["date"])
-    df["SMA 50"], df["SMA 200"] = sma(df["close"], 50), sma(df["close"], 200)
-    df["RSI"] = rsi(df["close"])
-    return df
+    if timeframe == "1Day":
+        df["date"] = pd.to_datetime(df["date"])
+    else:  # Alpaca sends UTC; show New York time, when the market's hours are
+        df["date"] = pd.to_datetime(df["date"], utc=True).dt.tz_convert("America/New_York").dt.tz_localize(None)
+    return add_all(df, intraday=timeframe != "1Day")
 
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -51,23 +83,110 @@ def load_history():
     return get_broker().portfolio_history("3M")
 
 
-def price_charts(df):
-    """Candles with moving averages, RSI and volume, as separate charts so each one fills the column."""
-    base = alt.Chart(df).encode(x=alt.X("date:T", title=None))
+def price_charts(df, found_levels, lines, intraday=False, patterns=False, cone=None, plan=None):
+    """Candles with the picked overlays, then RSI, MACD and volume, as separate charts so each fills the column.
+    The x axis is one slot per candle, so nights and weekends don't leave gaps. cone (from likely_range) adds
+    empty slots after the last candle; plan (an AI suggestion) draws its entry, stop and target."""
+    df = df.assign(when=df["date"].dt.strftime("%b %d %H:%M" if intraday else "%b %d"))
+    ticks = list(df["when"].iloc[::max(1, len(df) // 6)])
+    slots = list(df["when"])
+    if cone is not None:
+        cone = cone.assign(when=[df["when"].iloc[-1]] + [f"+{n}" for n in cone["step"].iloc[1:]])
+        slots += list(cone["when"].iloc[1:])
+    x = alt.X("when:O", title=None, sort=None, scale=alt.Scale(domain=slots),
+              axis=alt.Axis(values=ticks + slots[-1:] if cone is not None else ticks, labelAngle=0))
+    base = alt.Chart(df).encode(x=x)
     up_down = alt.condition("datum.open <= datum.close", alt.value("#26a69a"), alt.value("#ef5350"))
     wick = base.mark_rule().encode(y=alt.Y("low:Q", scale=alt.Scale(zero=False), title="Price ($)"),
                                    y2="high:Q", color=up_down)
     body = base.mark_bar(size=4).encode(y="open:Q", y2="close:Q", color=up_down)
-    averages = base.transform_fold(["SMA 50", "SMA 200"], as_=["line", "value"]).mark_line().encode(
-        y="value:Q", color=alt.Color("line:N", title=None, scale=alt.Scale(range=["#f5a623", "#4a90e2"]),
-                                     legend=alt.Legend(orient="top-left")))
-    candles = (wick + body + averages).resolve_scale(color="independent").properties(height=320)
+    layers = [wick, body]
+    if lines:
+        layers.append(base.transform_fold(lines, as_=["line", "value"]).mark_line().encode(
+            y="value:Q", color=alt.Color("line:N", title=None, legend=alt.Legend(orient="top-left"), scale=alt.Scale(
+                domain=lines, range=[LINE_COLORS[name] for name in lines]))))
+    if found_levels:
+        layers.append(alt.Chart(pd.DataFrame(found_levels)).mark_rule(strokeDash=[6, 4]).encode(
+            y="price:Q", tooltip=["kind:N", "price:Q", "touches:Q"], color=alt.Color(
+                "kind:N", legend=None, scale=alt.Scale(domain=["support", "resistance"], range=["#26a69a", "#ef5350"]))))
+    if patterns:
+        marks = df[df["Pattern"] != ""].assign(
+            y=lambda d: [low * 0.99 if PATTERNS[p] > 0 else high * 1.01
+                         for p, low, high in zip(d["Pattern"], d["low"], d["high"])],
+            up=lambda d: [PATTERNS[p] > 0 for p in d["Pattern"]])
+        for up, shape, color in ((True, "triangle-up", "#26a69a"), (False, "triangle-down", "#ef5350")):
+            layers.append(alt.Chart(marks[marks["up"] == up]).mark_point(shape=shape, filled=True, size=60, color=color)
+                          .encode(x=x, y="y:Q", tooltip=["when:N", "Pattern:N"]))
+    if cone is not None:
+        layers.append(alt.Chart(cone).mark_area(opacity=0.15, color="#4a90e2").encode(
+            x=x, y="low:Q", y2="high:Q", tooltip=[alt.Tooltip("low:Q", format="$.2f"), alt.Tooltip("high:Q", format="$.2f")]))
+    if plan and plan["action"] != "wait":
+        rows = [("Entry", plan["entry"])] + ([("Stop", plan["stop"]), ("Target", plan["target"])]
+                                             if plan["action"] == "buy" else [])
+        if plan["action"] == "buy":  # shaded risk and reward zones, like a position tool
+            layers.append(alt.Chart(pd.DataFrame([
+                {"y": plan["stop"], "y2": plan["entry"], "zone": "risk"},
+                {"y": plan["entry"], "y2": plan["target"], "zone": "reward"}])).mark_rect(opacity=0.12).encode(
+                y="y:Q", y2="y2:Q", color=alt.Color("zone:N", legend=None, scale=alt.Scale(
+                    domain=["risk", "reward"], range=["#ef5350", "#26a69a"]))))
+        layers.append(alt.Chart(pd.DataFrame(rows, columns=["AI plan", "price"])).mark_rule(strokeWidth=2).encode(
+            y="price:Q", tooltip=["AI plan:N", alt.Tooltip("price:Q", format="$.2f")],
+            color=alt.Color("AI plan:N", legend=alt.Legend(orient="top-right"), scale=alt.Scale(
+                domain=["Entry", "Stop", "Target"], range=["#4a90e2", "#ef5350", "#26a69a"]))))
+        layers.append(alt.Chart(pd.DataFrame([{"when": df["when"].iloc[-1], "price": plan["entry"]}])).mark_point(
+            shape="triangle-up" if plan["action"] == "buy" else "triangle-down", filled=True, size=220,
+            color="#4a90e2" if plan["action"] == "buy" else "#ff9800").encode(x=x, y="price:Q"))
+    candles = alt.layer(*layers).resolve_scale(color="independent").properties(height=340)
     rsi_chart = alt.layer(
         base.mark_line(color="#9b59b6").encode(y=alt.Y("RSI:Q", title="RSI", scale=alt.Scale(domain=[0, 100]))),
         alt.Chart(pd.DataFrame({"y": [30, 70]})).mark_rule(strokeDash=[4, 4], color="gray").encode(y=alt.Y("y:Q", title=None)),
-    ).properties(height=110)
+    ).properties(height=100)
+    macd_chart = alt.layer(
+        base.mark_bar(size=3).encode(y=alt.Y("MACD hist:Q", title="MACD"), color=alt.condition(
+            "datum['MACD hist'] >= 0", alt.value("#26a69a88"), alt.value("#ef535088"))),
+        base.mark_line(color="#4a90e2").encode(y="MACD:Q"),
+        base.mark_line(color="#f5a623").encode(y="MACD signal:Q"),
+    ).properties(height=100)
     volume = base.mark_bar(size=4, color="#95a5a6").encode(y=alt.Y("volume:Q", title="Volume", axis=alt.Axis(format="~s", tickCount=2))).properties(height=80)
-    return candles, rsi_chart, volume
+    return candles, rsi_chart, macd_chart, volume
+
+
+def suggestion_panel(key, symbol, bars, bar, chart_name, held, max_gap):
+    """The AI suggestion button and box. Returns the suggestion for this chart, if there is one."""
+    ideas = st.session_state.setdefault("ideas", {})
+    if st.button("AI suggestion", type="primary", help="The coach reads every indicator here and suggests buy, sell "
+                 "or wait, with an entry, stop and target drawn on the chart. Runs Claude Code on your Claude plan."):
+        settings = load_config()["coach"]
+        prompt = coach.suggest_prompt(symbol, coach.chart_facts(bars, bar), chart_name, held, max_gap)
+        with st.spinner("The coach is reading the chart..."):
+            try:
+                ideas[key] = coach.suggest(prompt, price, held, max_gap, settings["model"], settings["calls_per_hour"])
+            except coach.OffTopic as e:
+                agent.log({"type": "coach_refusal", "button": "AI suggestion", "prompt": prompt}, agent.LOG_PATH)
+                st.warning(str(e))
+            except coach.CoachError as e:
+                st.error(f"Coach unavailable: {e}")
+    idea = ideas.get(key)
+    if idea:
+        with st.container(border=True):
+            color = {"buy": "green", "sell": "orange"}.get(idea["action"], "gray")
+            line = f"**AI suggests: :{color}[{idea['action'].upper()}]** ({idea['confidence']} confidence)"
+            if idea["action"] == "buy":
+                risk, reward = idea["entry"] - idea["stop"], idea["target"] - idea["entry"]
+                line += (f" · entry ${idea['entry']:,.2f} · stop ${idea['stop']:,.2f} · target ${idea['target']:,.2f}"
+                         f" · risks ${risk:,.2f} a share to make ${reward:,.2f} (1 : {reward / risk:.1f})")
+            elif idea["action"] == "sell":
+                line += f" · sell at ${idea['entry']:,.2f}"
+            st.markdown(line)
+            st.markdown(idea["answer"])
+            if idea["action"] != "wait" and st.button("Fill the order ticket", help="Copies this plan into the ticket. "
+                                                      "Nothing is sent until you write your reason and press Place order."):
+                st.session_state.setdefault("fills", {})[symbol] = coach.ticket_fill(
+                    idea, equity, held, guardrails.MAX_POSITION_PCT)
+                st.rerun()
+            st.caption("An idea from an AI reading indicators, checked in code for sensible prices. Not advice and "
+                       "not a forecast: decide for yourself.")
+    return idea
 
 
 def coach_panel(key, label, make_prompt):
@@ -125,36 +244,80 @@ with trade_tab:
     chart_col, ticket_col = st.columns([3, 2], gap="large")
 
     with chart_col:
-        bars = load_bars(symbol)
+        timeframe, bar, chart_name = TIMEFRAMES[st.radio(
+            "Chart", list(TIMEFRAMES), horizontal=True,
+            help="Daily candles suit swing trading (days to weeks). 5 and 15 minute candles suit day trading.")]
+        bars = load_bars(symbol, 300, timeframe)
         if bars.empty:
             st.warning(f"No price history for {symbol}.")
         else:
-            for chart in price_charts(bars.tail(120)):
-                st.altair_chart(chart, width="stretch")
+            score, label, reasons = signal(bars, bar)
+            color = {"Bullish": "green", "Bearish": "red"}.get(label, "gray")
+            st.info(f"**Signal: :{color}[{label}]** ({score:+d} on a scale of -5 to +5). "
+                    "A summary of the indicators below, not a prediction.")
+            with st.expander("Why this score?"):
+                st.markdown("\n".join(f"- **{p:+d}** {text}" for p, text in reasons))
+            intraday = timeframe != "1Day"
             last = bars.iloc[-1]
+            held = positions.get(symbol, {}).get("qty", 0)
+            idea = suggestion_panel(f"idea:{symbol}:{timeframe}:{last['date']}", symbol, bars, bar, chart_name,
+                                    held, MAX_GAP[intraday])
+            options = [o for o in OVERLAYS if intraday or o != "VWAP"]
+            picked = st.multiselect("Show on chart", options, default=DEFAULT_OVERLAYS[intraday])
+            shown = bars.tail(CHART_BARS)
+            found = levels(shown) if "Support/resistance" in picked else []
+            cone = likely_range(bars, AHEAD) if "Likely range" in picked else None
+            for chart in price_charts(shown, found, [line for o in picked for line in OVERLAYS[o]], intraday,
+                                      "Candle patterns" in picked, cone, idea):
+                st.altair_chart(chart, width="stretch")
+            if "Support/resistance" in picked:
+                for kind, color in (("support", "green"), ("resistance", "red")):
+                    prices = ", ".join(f"${lv['price']:,.2f} ({lv['touches']}x)" for lv in found if lv["kind"] == kind)
+                    st.markdown(f":{color}[**{kind.title()}**] (dashed {color} lines): {prices or 'none found nearby'}")
+            if cone is not None:
+                inside, checked = range_record(bars, AHEAD)
+                st.markdown(f":blue[**Likely range**] (shaded cone) in {AHEAD} {bar}s: ${cone['low'].iloc[-1]:,.2f} to "
+                            f"${cone['high'].iloc[-1]:,.2f}. It shows how far, not which way."
+                            + (f" On this chart, price ended inside it {inside:.0%} of the time ({checked} checks; "
+                               "about 67% is right)." if checked else ""))
+            if "Candle patterns" in picked:
+                record = pattern_record(bars)
+                st.markdown("**Candle patterns** (triangles), how often each moved the expected way within 5 "
+                            f"{bar}s on this chart: " + ("; ".join(
+                                f"{name} {hit:.0%} of {n} times (any {bar}: {base:.0%})"
+                                for name, (n, hit, base) in record.items()) or "none found"))
             st.caption(f"Last close ${last['close']:,.2f} · SMA 50 ${last['SMA 50']:,.2f} · "
                        f"SMA 200 ${last['SMA 200']:,.2f} · RSI {last['RSI']:.0f}")
-            coach_panel(f"chart:{symbol}:{last['date']:%Y-%m-%d}", "Explain this chart",
-                        lambda: coach.explain_chart_prompt(symbol, coach.chart_facts(bars)))
+            coach_panel(f"chart:{symbol}:{timeframe}:{last['date']}", "Explain this chart",
+                        lambda: coach.explain_chart_prompt(symbol, coach.chart_facts(bars, bar), chart_name))
         with st.expander("What do these lines mean?"):
             st.markdown(INDICATOR_HELP)
 
     with ticket_col:
         st.subheader("Order ticket")
         st.write(f"{symbol} last trade: **${price:,.2f}**")
-        side = st.radio("Side", ["buy", "sell"], horizontal=True)
-        qty = st.number_input("Shares", min_value=1, value=1, step=1)
-        order_type = st.radio("Order type", ["market", "limit"], horizontal=True,
+        # Values copied from an AI suggestion; widgets have no keys, so new defaults redraw them.
+        fill = st.session_state.get("fills", {}).get(symbol, {})
+        if fill:
+            st.info("Filled in from the AI suggestion, sized to risk about 1% of your account. Check it, "
+                    "then write in your own words why you agree.")
+        side = st.radio("Side", ["buy", "sell"], index=["buy", "sell"].index(fill.get("side", "buy")), horizontal=True)
+        qty = st.number_input("Shares", min_value=1, value=fill.get("qty", 1), step=1)
+        order_type = st.radio("Order type", ["market", "limit"], index=1 if fill else 0, horizontal=True,
                               help="Market fills now at the current price. Limit fills only at your price or better.")
         limit_price = stop_loss = take_profit = None
         if order_type == "limit":
-            limit_price = st.number_input("Limit price ($)", min_value=0.01, value=round(price, 2), format="%.2f")
+            limit_price = st.number_input("Limit price ($)", min_value=0.01, value=fill.get("limit", round(price, 2)),
+                                          format="%.2f")
         if side == "buy":
-            if st.checkbox("Add a stop-loss", help="Sells automatically if the price falls to this level."):
-                stop_loss = st.number_input("Stop price ($)", min_value=0.01, value=round(price * 0.95, 2), format="%.2f")
-            if st.checkbox("Add a take-profit", help="Sells automatically if the price rises to this level."):
+            if st.checkbox("Add a stop-loss", value="stop" in fill,
+                           help="Sells automatically if the price falls to this level."):
+                stop_loss = st.number_input("Stop price ($)", min_value=0.01,
+                                            value=fill.get("stop", round(price * 0.95, 2)), format="%.2f")
+            if st.checkbox("Add a take-profit", value="target" in fill,
+                           help="Sells automatically if the price rises to this level."):
                 take_profit = st.number_input("Take-profit price ($)", min_value=0.01,
-                                              value=round(price * 1.10, 2), format="%.2f")
+                                              value=fill.get("target", round(price * 1.10, 2)), format="%.2f")
         if st.session_state.pop("clear_reason", False):  # empty the box after a sent order, before it's drawn
             st.session_state.reason = ""
         reason = st.text_area("Why this trade?", key="reason", max_chars=coach.MAX_TEXT_CHARS,
@@ -181,7 +344,7 @@ with trade_tab:
 
         coach_panel(f"check:{json.dumps(order)}:{reason.strip()}", "Ask the coach about this trade",
                     lambda: coach.check_trade_prompt(coach.order_facts(order, price, equity), reason.strip(),
-                                                     "No price history." if bars.empty else coach.chart_facts(bars)))
+                                                     "No price history." if bars.empty else coach.chart_facts(bars, bar)))
 
         if st.button("Place order", type="primary", disabled=bool(blocked) or not reason.strip()):
             # "type" in the log means the event type; the order's own type goes in order_type.
@@ -196,6 +359,7 @@ with trade_tab:
                 agent.log({**event, "status": "submitted", **result}, agent.LOG_PATH)
                 st.session_state.flash = f"Sent: {side} {qty} {symbol} ({order_type}). Status: {result['broker_status']}."
                 st.session_state.clear_reason = True
+                st.session_state.get("fills", {}).pop(symbol, None)
                 st.rerun()
 
 # --- positions & orders ------------------------------------------------------

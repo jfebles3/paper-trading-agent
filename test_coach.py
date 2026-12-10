@@ -7,15 +7,14 @@ from unittest import mock
 import pandas as pd
 
 import coach
-from indicators import rsi, sma
+from indicators import add_all
 from test_agent import FakeBroker
 
 
 def bars(days=300):
     df = pd.DataFrame(FakeBroker().bars("AAPL", days))
     df["date"] = pd.to_datetime(df["date"])
-    df["SMA 50"], df["SMA 200"], df["RSI"] = sma(df["close"], 50), sma(df["close"], 200), rsi(df["close"])
-    return df
+    return add_all(df)
 
 
 def claude_returns(answer, is_error=False, on_topic=True, structured=None):
@@ -107,6 +106,15 @@ class FactTests(unittest.TestCase):
         self.assertIn("20-day high: $202.00", facts)
         self.assertIn("Last volume vs 50-day average: 1.0x", facts)
 
+    def test_chart_facts_include_levels_and_signal(self):
+        facts = coach.chart_facts(bars())
+        self.assertIn("Support/resistance levels", facts)
+        self.assertIn("Signal score:", facts)
+        intraday = bars().assign(date=lambda d: pd.date_range("2026-12-08 09:30", periods=len(d), freq="5min"))
+        facts = coach.chart_facts(intraday, bar="bar")
+        self.assertIn("New York time", facts)
+        self.assertIn("20-bar high", facts)
+
     def test_chart_facts_short_history_says_na(self):
         self.assertIn("SMA 200: n/a", coach.chart_facts(bars(60)))
 
@@ -133,3 +141,53 @@ class FactTests(unittest.TestCase):
                                             "reason": "breakout"}, "Days since: 6.")
         self.assertIn("stop-loss $190.00", prompt)
         self.assertIn("My reason at the time: <learner_text>breakout</learner_text>", prompt)
+
+
+class SuggestionTests(unittest.TestCase):
+    BUY = {"on_topic": True, "action": "buy", "entry": 100.004, "stop": 97.0, "target": 106.0,
+           "confidence": "medium", "answer": " Trend is up. "}
+
+    def setUp(self):
+        coach._recent_calls.clear()
+        patch = mock.patch("shutil.which", return_value="claude")
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_good_buy_passes_and_is_rounded(self):
+        with claude_returns("x", structured=self.BUY) as run:
+            idea = coach.suggest("prompt", 100.0, 0, 0.03)
+        self.assertEqual((idea["action"], idea["entry"], idea["stop"], idea["target"], idea["answer"]),
+                         ("buy", 100.0, 97.0, 106.0, "Trend is up."))
+        cmd = run.call_args.args[0]
+        self.assertIn('"enum": ["buy", "sell", "wait"]', cmd[cmd.index("--json-schema") + 1])
+
+    def test_unsafe_ideas_are_rejected(self):
+        for change, why in (({"stop": 101.0}, "must be below"), ({"entry": 110.0}, "more than 3%"),
+                            ({"target": 102.0}, "less than 1.5 times"), ({"stop": None}, "needs both"),
+                            ({"action": "sell"}, "don't own any")):
+            with self.subTest(why), claude_returns("x", structured={**self.BUY, **change}):
+                with self.assertRaisesRegex(coach.CoachError, why):
+                    coach.suggest("prompt", 100.0, 0, 0.03)
+
+    def test_wait_and_sell(self):
+        wait = {**self.BUY, "action": "wait", "entry": None}
+        with claude_returns("x", structured=wait):
+            self.assertEqual(coach.suggest("p", 100.0, 0, 0.03)["entry"], None)
+        with claude_returns("x", structured={**self.BUY, "action": "sell"}):
+            idea = coach.suggest("p", 100.0, 5, 0.03)
+        self.assertEqual((idea["entry"], idea["stop"], idea["target"]), (100.0, None, None))
+
+    def test_ticket_fill_sizes_by_risk_and_cap(self):
+        buy = {"action": "buy", "entry": 100.0, "stop": 98.0, "target": 104.0}
+        self.assertEqual(coach.ticket_fill(buy, 10_000, 0, 0.10)["qty"], 10)  # cap: $1,000 / $100
+        self.assertEqual(coach.ticket_fill({**buy, "stop": 90.0}, 50_000, 0, 0.10)["qty"], 50)  # 1% risk: $500 / $10
+        self.assertEqual(coach.ticket_fill({"action": "sell", "entry": 100.0}, 10_000, 7, 0.10),
+                         {"side": "sell", "qty": 7, "limit": 100.0})
+
+    def test_prompt_and_facts_cover_the_popular_indicators(self):
+        facts = coach.chart_facts(bars())
+        for name in ("EMA 9", "MACD", "Bollinger", "ATR", "Candle patterns", "Likely range"):
+            self.assertIn(name, facts)
+        prompt = coach.suggest_prompt("AAPL", facts, "daily", 0, 0.03)
+        self.assertIn("at most 3% from the last close", prompt)
+        self.assertIn("swing trader", prompt)

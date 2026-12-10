@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import pandas as pd
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
@@ -84,6 +85,45 @@ class TerminalTests(unittest.TestCase):
         entry = json.loads(self.log.read_text())
         self.assertEqual((entry["type"], entry["button"]), ("coach_refusal", "Explain this chart"))
         self.assertIn("AAPL daily chart", entry["prompt"])
+
+    def test_intraday_chart_and_signal(self):
+        at = self.app()
+        self.assertIn("Signal:", at.info[0].value)
+        with mock.patch("coach.ask", return_value="ok") as ask:
+            next(r for r in at.radio if r.label == "Chart").set_value("5 min").run()
+            self.assertFalse(at.exception, at.exception)
+            next(b for b in at.button if b.label == "Explain this chart").click().run()
+        self.assertIn("AAPL 5-minute chart", ask.call_args.args[0])
+        self.assertIn("a day trader", ask.call_args.args[0])
+
+    def test_chart_choices(self):
+        at = self.app()
+        self.assertTrue(any("Likely range" in m.value for m in at.markdown))
+        at.multiselect[0].set_value([]).run()  # plain candles
+        self.assertFalse(at.exception, at.exception)
+        self.assertFalse(any("dashed green lines" in m.value or "(shaded cone)" in m.value for m in at.markdown))
+        next(r for r in at.radio if r.label == "Chart").set_value("5 min").run()
+        self.assertIn("VWAP", at.multiselect[0].value)
+
+    def test_ai_suggestion_draws_and_fills_ticket_without_sending(self):
+        idea = {"action": "buy", "entry": 199.5, "stop": 195.0, "target": 210.0, "confidence": "medium",
+                "answer": "Uptrend above the averages."}
+        with mock.patch("coach.suggest", return_value=idea) as suggest:
+            at = self.app()
+            next(b for b in at.button if b.label == "AI suggestion").click().run()
+        self.assertFalse(at.exception, at.exception)
+        self.assertIn("swing trader", suggest.call_args.args[0])
+        self.assertTrue(any("AI suggests" in m.value and "1 : 2.3" in m.value for m in at.markdown))
+        next(b for b in at.button if b.label == "Fill the order ticket").click().run()
+        number = {n.label: n.value for n in at.number_input}
+        self.assertEqual((number["Limit price ($)"], number["Stop price ($)"], number["Take-profit price ($)"]),
+                         (199.5, 195.0, 210.0))
+        self.assertEqual(number["Shares"], 50)  # $100,000 x 10% cap / $199.50, under the 1% risk size of 222
+        self.assertEqual(self.broker.submitted, [])  # filling never sends
+        at.text_area[0].input("Agree: trend up").run()
+        self.place_button(at).click().run()
+        self.assertEqual(self.broker.submitted, [("AAPL", "buy", 50)])
+        self.assertEqual(next(n for n in at.number_input if n.label == "Shares").value, 1)  # ticket resets
 
     def test_reason_box_is_capped(self):
         self.assertEqual(self.app().text_area[0].max_chars, coach.MAX_TEXT_CHARS)

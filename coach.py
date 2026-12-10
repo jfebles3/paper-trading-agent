@@ -5,6 +5,8 @@ Guardrails, strongest first:
 2. It answers fixed questions built here in code; the learner's own text is capped and fenced in tags as data.
 3. Every answer must be JSON {"on_topic", "answer"}, and the code shows a fixed refusal when on_topic isn't true.
 4. At most calls_per_hour answers per hour (config.toml), so a loop or a stuck button can't drain your plan.
+5. A trade suggestion is checked in code (sides of the stop and target, distance from the price, reward vs
+   risk) before it's shown, and it only fills in the order ticket: you still press Place order.
 
 It runs Claude Code (`claude -p`), so it uses your Claude subscription (Pro/Max) instead of a paid API key.
 The numbers it talks about are computed here in code, so the coach explains facts instead of guessing them.
@@ -16,6 +18,8 @@ import subprocess
 import tempfile
 import time
 from collections import deque
+
+from indicators import CHART_BARS, levels, likely_range, pattern_record, range_record, signal
 
 SYSTEM = (
     "You are a patient trading coach for a total beginner who is learning swing trading and day trading "
@@ -34,6 +38,15 @@ MAX_TEXT_CHARS = 500  # longest learner text sent to the coach (the terminal's t
 OFF_TOPIC = "I only help with trading, investing and this terminal. Ask me about a chart, a trade or a trading term."
 SCHEMA = json.dumps({"type": "object", "additionalProperties": False, "required": ["on_topic", "answer"],
                      "properties": {"on_topic": {"type": "boolean"}, "answer": {"type": "string"}}})
+SUGGEST_SCHEMA = json.dumps({
+    "type": "object", "additionalProperties": False,
+    "required": ["on_topic", "action", "entry", "stop", "target", "confidence", "answer"],
+    "properties": {"on_topic": {"type": "boolean"}, "action": {"type": "string", "enum": ["buy", "sell", "wait"]},
+                   "entry": {"type": ["number", "null"]}, "stop": {"type": ["number", "null"]},
+                   "target": {"type": ["number", "null"]},
+                   "confidence": {"type": "string", "enum": ["low", "medium", "high"]}, "answer": {"type": "string"}}})
+MIN_REWARD_RISK = 1.5  # a suggested buy's target must be at least this many times as far as its stop
+RISK_PER_TRADE = 0.01  # suggested size risks at most 1% of equity if the stop hits (a common beginner rule)
 _recent_calls = deque()  # start times of coach calls in this process, for calls_per_hour
 
 LOGIN_HELP = "Log in once: open a terminal and run `claude auth login`, then try again."
@@ -55,6 +68,11 @@ def fence(text):
 
 def ask(prompt, model="haiku", calls_per_hour=30, timeout=120):
     """Send one question to Claude Code and return the answer text. Raises OffTopic for off-topic requests."""
+    return _run(prompt, SCHEMA, model, calls_per_hour, timeout)["answer"].strip()
+
+
+def _run(prompt, schema, model, calls_per_hour, timeout):
+    """Run Claude Code once and return its JSON answer (a dict with at least on_topic and answer)."""
     now = time.monotonic()
     while _recent_calls and now - _recent_calls[0] > 3600:
         _recent_calls.popleft()
@@ -67,7 +85,7 @@ def ask(prompt, model="haiku", calls_per_hour=30, timeout=120):
         raise CoachError(f"Claude Code isn't installed. Install it from https://claude.com/claude-code. {LOGIN_HELP}")
     # No tools, no settings, no MCP servers: a plain question and answer, run outside the project folder.
     cmd = [exe, "-p", "--model", model, "--tools", "", "--setting-sources", "", "--strict-mcp-config",
-           "--no-session-persistence", "--system-prompt", SYSTEM, "--output-format", "json", "--json-schema", SCHEMA]
+           "--no-session-persistence", "--system-prompt", SYSTEM, "--output-format", "json", "--json-schema", schema]
     _recent_calls.append(now)  # count failed calls too, so retrying in a loop is also limited
     try:
         out = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8",
@@ -88,31 +106,117 @@ def ask(prompt, model="haiku", calls_per_hour=30, timeout=120):
         raise CoachError("The coach's answer came back in the wrong shape. Try again.")
     if data.get("on_topic") is not True:
         raise OffTopic(OFF_TOPIC)  # a fixed message: the model's own off-topic text is never shown
-    return data["answer"].strip()
+    return data
+
+
+def check_suggestion(s, price, held, max_gap):
+    """Why a suggestion is unsafe to show, or None. max_gap is the furthest the entry may be from the price."""
+    action, entry, stop, target = s.get("action"), s.get("entry"), s.get("stop"), s.get("target")
+    if action == "wait":
+        return None
+    if action not in ("buy", "sell"):
+        return f"unknown action {action!r}"
+    if not isinstance(entry, (int, float)) or entry <= 0:
+        return "no entry price"
+    if abs(entry / price - 1) > max_gap:
+        return f"entry ${entry:,.2f} is more than {max_gap:.0%} from the price ${price:,.2f}"
+    if action == "sell":
+        return None if held > 0 else "it said sell, but you don't own any shares (this terminal doesn't short)"
+    if not all(isinstance(x, (int, float)) for x in (stop, target)):
+        return "a buy needs both a stop and a target"
+    if not 0 < stop < entry < target:
+        return f"the stop (${stop:,.2f}) must be below the entry and the target (${target:,.2f}) above it"
+    if (target - entry) < MIN_REWARD_RISK * (entry - stop):
+        return f"the target is less than {MIN_REWARD_RISK:g} times as far as the stop"
+    return None
+
+
+def suggest(prompt, price, held, max_gap, model="haiku", calls_per_hour=30, timeout=120):
+    """Ask for one trade idea and check it in code. Returns the suggestion with prices in cents; raises
+    CoachError when it fails the checks, so an unsafe idea never reaches the screen or the ticket."""
+    s = _run(prompt, SUGGEST_SCHEMA, model, calls_per_hour, timeout)
+    problem = check_suggestion(s, price, held, max_gap)
+    if problem:
+        raise CoachError(f"The AI's idea failed the safety checks ({problem}), so it isn't shown. Try again.")
+    keep = {"buy": ("entry", "stop", "target"), "sell": ("entry",), "wait": ()}[s["action"]]
+    return {"action": s["action"], "confidence": s["confidence"], "answer": s["answer"].strip(),
+            **{k: (round(s[k], 2) if k in keep else None) for k in ("entry", "stop", "target")}}
+
+
+def ticket_fill(s, equity, held, max_position_pct):
+    """Order ticket values for a suggestion. Size is set in code: a buy risks at most RISK_PER_TRADE of
+    equity if the stop hits and stays inside the position cap; a sell sells what you hold."""
+    if s["action"] == "sell":
+        return {"side": "sell", "qty": int(held), "limit": s["entry"]}
+    by_risk = RISK_PER_TRADE * equity / (s["entry"] - s["stop"])
+    by_cap = max_position_pct * equity / s["entry"] - held
+    return {"side": "buy", "qty": max(1, int(min(by_risk, by_cap))), "limit": s["entry"],
+            "stop": s["stop"], "target": s["target"]}
 
 
 # --- facts computed in code ----------------------------------------------------
 
-def chart_facts(df):
-    """Plain-text summary of a price history (columns from terminal.load_bars) for the coach to explain."""
+def chart_facts(df, bar="day"):
+    """Plain-text summary of a price history (columns from terminal.load_bars) for the coach to explain.
+    bar is "day" for daily charts and "bar" for intraday ones."""
     last, close = df.iloc[-1], df["close"]
     recent = df.tail(20)
 
-    def change(days):
-        return f"{(close.iloc[-1] / close.iloc[-days - 1] - 1):+.1%}" if len(close) > days else "n/a"
+    def change(n):
+        return f"{(close.iloc[-1] / close.iloc[-n - 1] - 1):+.1%}" if len(close) > n else "n/a"
 
     def money(x):
         return "n/a" if x != x else f"${x:,.2f}"  # x != x is True only for NaN (not enough history)
 
+    def num(x):
+        return "n/a" if x != x else f"{x:,.2f}"
+
+    def side(a, b, above, below):
+        return "" if a != a or b != b else f" ({above if a > b else below})"
+
     avg_volume = df["volume"].tail(50).mean()
+    score, label, reasons = signal(df, bar)
+    width = last["BB upper"] - last["BB lower"]
+    band_spot = f"; price is {(last['close'] - last['BB lower']) / width:.0%} of the way from lower to upper" if width > 0 else ""
+    crossed = (df["MACD hist"].tail(4) > 0).nunique() > 1
+    recent_patterns = [(len(df) - 1 - i, name) for i, name in enumerate(df["Pattern"]) if name][-3:]
+    recent_patterns = [(ago, name) for ago, name in recent_patterns if ago < 3]
+    record = pattern_record(df)
+    cone, (inside, checked) = likely_range(df), range_record(df)
+    found = levels(df.tail(CHART_BARS))
     return "\n".join([
-        f"Date of last bar: {last['date']:%Y-%m-%d}",
+        f"Time of last bar: {last['date']:{'%Y-%m-%d' if bar == 'day' else '%Y-%m-%d %H:%M New York time'}}",
         f"Last close: {money(last['close'])} (open {money(last['open'])}, high {money(last['high'])}, low {money(last['low'])})",
-        f"Change over 5 days: {change(5)}, 20 days: {change(20)}, 60 days: {change(60)}",
-        f"SMA 50: {money(last['SMA 50'])}, SMA 200: {money(last['SMA 200'])}",
+        f"Change over 5 {bar}s: {change(5)}, 20 {bar}s: {change(20)}, 60 {bar}s: {change(60)}",
+        f"SMA 50 (50-{bar} average): {money(last['SMA 50'])}, SMA 200: {money(last['SMA 200'])}",
+        f"EMA 9: {money(last['EMA 9'])}, EMA 21: {money(last['EMA 21'])}"
+        + side(last["EMA 9"], last["EMA 21"], "9 above 21: short-term momentum up", "9 below 21: short-term momentum down"),
         f"RSI (14): {'n/a' if last['RSI'] != last['RSI'] else round(last['RSI'])}",
-        f"20-day high: {money(recent['high'].max())}, 20-day low: {money(recent['low'].min())}",
-        f"Last volume vs 50-day average: {last['volume'] / avg_volume:.1f}x" if avg_volume else "Volume: n/a",
+        f"MACD: {num(last['MACD'])}, signal line {num(last['MACD signal'])}"
+        + side(last["MACD"], last["MACD signal"], "MACD above its signal line: momentum turning up",
+               "MACD below its signal line: momentum turning down")
+        + (f"; it crossed in the last 3 {bar}s" if crossed else ""),
+        f"Bollinger Bands (20, 2): upper {money(last['BB upper'])}, lower {money(last['BB lower'])}{band_spot}",
+        f"ATR (14), the typical move per {bar}: {money(last['ATR'])}"
+        + (f" ({last['ATR'] / last['close']:.1%} of the price)" if last["ATR"] == last["ATR"] else ""),
+        *([f"VWAP (today's volume-weighted average price): {money(last['VWAP'])}"
+           + side(last["close"], last["VWAP"], "price above it: buyers in control today",
+                  "price below it: sellers in control today")] if last["VWAP"] == last["VWAP"] else []),
+        f"Candle patterns in the last 3 {bar}s: "
+        + ("; ".join(f"{name} ({'this' if not ago else f'{ago} ' + bar + 's ago'})" for ago, name in recent_patterns)
+           or "none"),
+        "How these patterns did on this chart (moved the expected way within 5 " + bar + "s, vs all " + bar + "s): "
+        + ("; ".join(f"{name} {hit:.0%} of {n} vs {base:.0%}" for name, (n, hit, base) in record.items()) or "no data"),
+        f"Likely range over the next 10 {bar}s (where price stayed about 2 times in 3, from recent volatility; "
+        f"no direction assumed): {money(cone['low'].iloc[-1])} to {money(cone['high'].iloc[-1])}"
+        + (f". On this chart price ended inside such a range {inside:.0%} of the time ({checked} checks)"
+           if checked else ""),
+        f"20-{bar} high: {money(recent['high'].max())}, 20-{bar} low: {money(recent['low'].min())}",
+        f"Last volume vs 50-{bar} average: {last['volume'] / avg_volume:.1f}x" if avg_volume else "Volume: n/a",
+        "Support/resistance levels (prices where the chart turned at least twice): "
+        + ("; ".join(f"{lv['kind']} ${lv['price']:,.2f} ({lv['touches']} touches)" for lv in found) or "none found"),
+        f"Signal score: {score:+d} on a -5 to +5 scale ({label}), one point per indicator: "
+        + " ".join(f"[{p:+d}] {text}" for p, text in reasons),
     ])
 
 
@@ -135,11 +239,29 @@ def order_facts(order, price, equity):
 
 # --- the three coaching questions --------------------------------------------------
 
-def explain_chart_prompt(symbol, facts):
-    return (f"Explain what this {symbol} daily chart shows right now, for a beginner.\n\n{facts}\n\n"
-            "Cover: the trend (price vs the moving averages), momentum (RSI), where the recent high and low are, "
-            "and whether volume is unusual. Then say what a swing trader would watch next. "
+def explain_chart_prompt(symbol, facts, chart="daily"):
+    trader = "a swing trader" if chart == "daily" else "a day trader"
+    return (f"Explain what this {symbol} {chart} chart shows right now, for a beginner.\n\n{facts}\n\n"
+            "Cover: the trend (price vs the moving averages), momentum (RSI), the support and resistance levels, "
+            "whether volume is unusual, and what the signal score adds up to and why. "
+            f"Then say what {trader} would watch next. "
             "Don't tell me to buy or sell.")
+
+
+def suggest_prompt(symbol, facts, chart, held, max_gap):
+    trader = "a swing trader (holding days to weeks)" if chart == "daily" else "a day trader (out by the close)"
+    return (f"Read these indicators for {symbol} on the {chart} chart and suggest one paper trade for a beginner "
+            f"who trades like {trader}, or say wait.\n\n{facts}\n\nI own {held:g} shares of {symbol}.\n\n"
+            "Rules for your JSON answer:\n"
+            f"- action buy: entry is a limit price at most {max_gap:.0%} from the last close. stop is below the entry "
+            "where the idea is proven wrong (just under support, or about 1.5 to 2 ATR away). target is above the "
+            f"entry, at least {MIN_REWARD_RISK:g} times as far as the stop (resistance or the likely range often "
+            "makes a sensible target).\n"
+            "- action sell: only if I own shares; entry is the price to sell at; stop and target are null.\n"
+            "- action wait: entry, stop and target are null. Waiting is a good answer when the indicators disagree.\n"
+            "- confidence: low, medium or high, from how many indicators agree.\n"
+            "- answer: at most 120 words. Name the indicators that drove the idea and what would prove it wrong, "
+            "explaining any term in a few words. Say it's an idea to check, not a sure thing.")
 
 
 def check_trade_prompt(order_text, reason, facts):

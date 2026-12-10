@@ -1,5 +1,6 @@
 """Offline tests: no API keys, no network. Run with: python -m unittest -v"""
 import json
+import math
 import os
 import tempfile
 import unittest
@@ -7,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest import mock
 
+import numpy as np
 import pandas as pd
 
 import agent
@@ -132,6 +134,23 @@ class BrokerTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Copy .env.example to .env"):
                 broker.AlpacaPaper()
 
+    def test_intraday_bars_keep_the_time(self):
+        with mock.patch.dict(os.environ, {"ALPACA_API_KEY_ID": "k", "ALPACA_API_SECRET_KEY": "s"}):
+            client = broker.AlpacaPaper()
+        bar = {"t": "2026-12-08T14:35:00Z", "o": 1, "h": 2, "l": 0.5, "c": 1.5, "v": 100}
+        with mock.patch.object(client, "_call", return_value={"bars": [bar]}) as call:
+            self.assertEqual(client.bars("AAPL", 300, "5Min")[0]["date"], "2026-12-08T14:35:00Z")
+            self.assertEqual(call.call_args.args[2]["timeframe"], "5Min")
+            self.assertEqual(client.bars("AAPL", 300)[0]["date"], "2026-12-08")  # daily stays a date
+
+
+def ohlc(close, volume=1000.0):
+    df = pd.DataFrame({"close": close})
+    df["open"], df["high"], df["low"], df["volume"] = df["close"], df["close"] + 0.5, df["close"] - 0.5, volume
+    df["SMA 50"], df["SMA 200"] = indicators.sma(df["close"], 50), indicators.sma(df["close"], 200)
+    df["RSI"] = indicators.rsi(df["close"])
+    return df
+
 
 class IndicatorTests(unittest.TestCase):
     def test_rsi(self):
@@ -142,6 +161,91 @@ class IndicatorTests(unittest.TestCase):
 
     def test_sma(self):
         self.assertEqual(indicators.sma(pd.Series([1.0, 2.0, 3.0]), 3).iloc[-1], 2.0)
+
+    def test_levels_find_repeated_turns_but_not_one_off_spikes(self):
+        df = ohlc([100 + 10 * math.sin(2 * math.pi * i / 20) for i in range(120)])  # swings 90 to 110, ends ~97
+        df.loc[60, "high"] = 150.0  # a single spike isn't a level
+        found = indicators.levels(df)
+        self.assertEqual([(lv["kind"], lv["price"]) for lv in found], [("support", 89.5), ("resistance", 110.5)])
+        self.assertGreaterEqual(min(lv["touches"] for lv in found), 4)
+        self.assertEqual(indicators.levels(ohlc([100.0 + i for i in range(30)])), [])  # straight line: no turns
+
+    def test_signal_score(self):
+        up = ohlc([100 + i * 0.4 for i in range(250)])
+        score, label, reasons = indicators.signal(up)
+        self.assertEqual((score, label), (3, "Bullish"))  # trend +2, 20-day change +1, RSI over 70 counts 0
+        self.assertIn("ran up fast", " ".join(text for _, text in reasons))
+        self.assertEqual(indicators.signal(ohlc([200 - i * 0.4 for i in range(250)]))[:2], (-3, "Bearish"))
+        spike = up.copy()
+        spike.loc[249, "volume"] = 5000.0
+        self.assertEqual(indicators.signal(spike)[0], 4)  # heavy volume on an up day adds a point
+        score, label, reasons = indicators.signal(ohlc([100.0, 101.0, 100.5] * 4), bar="bar")
+        self.assertEqual((score, label), (0, "Neutral"))  # too little history to say anything
+        self.assertEqual([p for p, _ in reasons], [0])  # only the volume check, worth 0 at normal volume
+
+
+def walk(n=300, seed=3):
+    """Random-walk candles: no pattern to find."""
+    rng = np.random.default_rng(seed)
+    close = 100 * np.exp(np.cumsum(rng.normal(0, 0.015, n)))
+    open_ = np.r_[close[0], close[:-1]]
+    return pd.DataFrame({"date": pd.bdate_range(end="2026-12-08", periods=n), "open": open_, "close": close,
+                         "high": np.maximum(open_, close) * (1 + abs(rng.normal(0, 0.006, n))),
+                         "low": np.minimum(open_, close) * (1 - abs(rng.normal(0, 0.006, n))), "volume": 1000.0})
+
+
+def candles(*rows):
+    """Bars from (open, high, low, close) rows, after 6 flat bars at 100 so the 5-bar trend check has history."""
+    rows = [(100, 100.5, 99.5, 100)] * 6 + list(rows)
+    return pd.DataFrame(rows, columns=["open", "high", "low", "close"]).assign(volume=1000.0)
+
+
+class PopularIndicatorTests(unittest.TestCase):
+    def test_no_peeking_at_the_future(self):
+        """A bar's value must be the same whether or not later bars exist, or the chart would redraw history."""
+        full = indicators.add_all(walk(), intraday=True)
+        columns = ["EMA 9", "MACD", "MACD signal", "BB upper", "BB lower", "ATR", "VWAP", "Pattern"]
+        for t in (40, 150, 299):
+            cut = indicators.add_all(walk().iloc[:t + 1].copy(), intraday=True)
+            for c in columns:
+                self.assertEqual(str(cut[c].iloc[-1])[:10], str(full[c].iloc[t])[:10], c)
+
+    def test_flat_price_has_no_momentum_or_width(self):
+        df = indicators.add_all(ohlc([50.0] * 60))
+        self.assertAlmostEqual(df["MACD"].iloc[-1], 0)
+        self.assertAlmostEqual(df["BB upper"].iloc[-1], 50)
+        self.assertAlmostEqual(df["EMA 21"].iloc[-1], 50)
+
+    def test_vwap_restarts_each_day(self):
+        df = pd.DataFrame({"date": pd.to_datetime(["2026-12-07 15:50", "2026-12-07 15:55", "2026-12-08 09:30"]),
+                           "high": [11, 21, 31], "low": [9, 19, 29], "close": [10, 20, 30], "volume": [1, 3, 5]})
+        self.assertEqual(list(indicators.vwap(df)), [10, 17.5, 30])
+
+    def test_candle_patterns(self):
+        drop = [(100 - i, 100.5 - i, 99 - i, 99 - i) for i in range(1, 6)]
+        found = indicators.candle_patterns(candles(*drop, (93.6, 94, 91, 93.8)))  # long lower wick after a drop
+        self.assertEqual(found.iloc[-1], "Hammer")
+        found = indicators.candle_patterns(candles((100, 100.2, 98.8, 99), (98.8, 101, 98.6, 100.6)))
+        self.assertEqual(found.iloc[-1], "Bullish engulfing")
+        found = indicators.candle_patterns(candles((99, 100.2, 98.8, 100), (100.2, 100.4, 98.5, 98.7)))
+        self.assertEqual(found.iloc[-1], "Bearish engulfing")
+        self.assertEqual(found.iloc[-2], "")
+
+    def test_likely_range_is_calibrated_on_random_prices(self):
+        df = walk(1000)
+        inside, checked = indicators.range_record(df)
+        self.assertGreater(checked, 900)
+        self.assertAlmostEqual(inside, 0.68, delta=0.08)
+        cone = indicators.likely_range(df, ahead=10)
+        self.assertEqual(len(cone), 11)
+        self.assertAlmostEqual(cone["low"].iloc[0], df["close"].iloc[-1])
+        self.assertTrue((cone["high"].diff().dropna() > 0).all())  # widens further out
+
+    def test_pattern_record_compares_with_any_bar(self):
+        df = indicators.add_all(walk())
+        n, hit, base = indicators.pattern_record(df)["Bullish engulfing"]
+        self.assertGreater(n, 10)
+        self.assertTrue(0 <= hit <= 1 and 0 <= base <= 1)
 
 
 class FakeBroker:
@@ -157,8 +261,11 @@ class FakeBroker:
     def portfolio_history(self, period): return []
     def cancel_order(self, order_id): self.orders = [o for o in self.orders if o["id"] != order_id]
 
-    def bars(self, symbol, days):
-        dates = pd.bdate_range(end="2026-12-08", periods=days).strftime("%Y-%m-%d")
+    def bars(self, symbol, days, timeframe="1Day"):
+        if timeframe == "1Day":
+            dates = pd.bdate_range(end="2026-12-08", periods=days).strftime("%Y-%m-%d")
+        else:
+            dates = pd.date_range(end="2026-12-08T20:55:00Z", periods=days, freq="5min").strftime("%Y-%m-%dT%H:%M:%SZ")
         return [{"date": d, "open": 199.0, "high": 202.0, "low": 198.0, "close": 200.0 + i % 3, "volume": 1000}
                 for i, d in enumerate(dates)]
 

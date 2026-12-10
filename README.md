@@ -4,7 +4,7 @@ An AI agent that manages a small stock portfolio on an Alpaca **paper** account 
 
 The model decides *what it wants to do*. The code decides *what it's allowed to do*.
 
-It also comes with a **trading terminal**, a local web app where you place paper trades yourself: a price chart with indicators, an order ticket with stop-loss and take-profit, your positions against SPY, and a journal of every order. Your orders go through the same limits as the agent's.
+It also comes with a **trading terminal**, a local web app where you place paper trades yourself: daily, 15-minute and 5-minute charts with moving averages, RSI, support/resistance levels and a signal score that explains itself, the most-used indicators (EMA 9/21, MACD, Bollinger Bands, VWAP), candlestick patterns and a likely-range cone that each show their own hit rate on the chart, an **AI suggestion** that reads all of them and draws a buy/sell/wait plan (entry, stop, target) on the chart and can fill in the order ticket for you to approve, an order ticket with stop-loss and take-profit, your positions against SPY, and a journal of every order. Your orders go through the same limits as the agent's.
 
 The terminal has an **AI coach** for beginners. It can explain the chart, check your trade plan before you send it, and review a trade from your journal afterwards. It never places orders. It runs [Claude Code](https://claude.com/claude-code) (`claude -p`) on your Claude Pro or Max subscription, so it needs no API key and costs nothing extra. The numbers it talks about (moving averages, RSI, risk per trade) are computed in code, and the coach explains them.
 
@@ -25,11 +25,11 @@ Alpaca paper API ──► order logged to logs/decisions.jsonl
 |---|---|
 | `agent.py` | The tool-calling loop, tool definitions, logging, CLI |
 | `terminal.py` | The trading terminal (Streamlit) |
-| `coach.py` | The AI coach: builds the questions from computed facts and asks Claude Code |
+| `coach.py` | The AI coach and trade suggestions: builds the questions from computed facts, asks Claude Code, and checks every suggestion in code |
 | `config.toml` | The limits: watchlist, position cap, orders per run, daily loss limit. Edit this, not the code |
 | `guardrails.py` | Checks each order against the limits. Pure functions, no network |
 | `broker.py` | Tiny Alpaca client (standard library only), hard-coded to the paper URL |
-| `indicators.py` | Moving averages and RSI for the chart |
+| `indicators.py` | Moving averages, RSI, MACD, Bollinger Bands, VWAP, ATR, support/resistance, candle patterns, the likely range and the signal score. Tests check none of them uses future prices |
 | `test_agent.py`, `test_terminal.py`, `test_coach.py` | Offline tests for the limits, the agent loop and the terminal, using a fake broker and a fake model |
 
 ## Guardrails

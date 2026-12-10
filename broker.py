@@ -85,15 +85,19 @@ class AlpacaPaper:
         return [{"date": datetime.fromtimestamp(t, timezone.utc).date().isoformat(), "equity": e}
                 for t, e in zip(h["timestamp"], h["equity"]) if e]
 
-    def bars(self, symbol, days):
+    BARS_PER_DAY = {"1Day": 1, "15Min": 26, "5Min": 78}  # in regular trading hours
+
+    def bars(self, symbol, count, timeframe="1Day"):
+        """The last `count` bars, oldest first. Daily bars have a date; intraday bars a UTC timestamp."""
         # Ask for twice as many calendar days as trading days to cover weekends and holidays.
-        start = (date.today() - timedelta(days=days * 2 + 5)).isoformat()
+        days = count // self.BARS_PER_DAY[timeframe] * 2 + 5
         resp = self._call("GET", f"{DATA_URL}/v2/stocks/{symbol}/bars", {
-            "timeframe": "1Day", "start": start, "limit": days, "sort": "desc", "feed": "iex",
+            "timeframe": timeframe, "start": (date.today() - timedelta(days=days)).isoformat(),
+            "limit": count, "sort": "desc", "feed": "iex",
         })
         bars = resp.get("bars") or []
-        return [{"date": b["t"][:10], "open": b["o"], "high": b["h"], "low": b["l"],
-                 "close": b["c"], "volume": b["v"]} for b in reversed(bars)]
+        return [{"date": b["t"][:10] if timeframe == "1Day" else b["t"], "open": b["o"], "high": b["h"],
+                 "low": b["l"], "close": b["c"], "volume": b["v"]} for b in reversed(bars)]
 
     def latest_price(self, symbol):
         resp = self._call("GET", f"{DATA_URL}/v2/stocks/{symbol}/trades/latest", {"feed": "iex"})
