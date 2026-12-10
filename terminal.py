@@ -43,6 +43,8 @@ INDICATOR_HELP = """- **Candles**: each one is a day (or 5 / 15 minutes). Green 
   and target (green). Code checks it first, and it only fills in the ticket: you decide and press Place order.
 - **Signal score**: adds one point per indicator that leans up and takes one away per indicator that leans down,
   from -5 to +5. It summarizes the chart; it doesn't predict it.
+- **Your call first**: before the AI's suggestion, you pick buy, sell or wait and say why. The AI then says where it
+  agrees or differs, and the Journal tab tracks your calls and the AI's against what the price did next.
 - **Volume** is from the IEX exchange only (free data feed), so it's a fraction of total market volume.
 - Intraday times are New York time. The market is open 9:30am to 4:00pm on weekdays."""
 
@@ -53,6 +55,8 @@ OVERLAYS = {"Moving averages": ["SMA 50", "SMA 200"], "EMA 9/21": ["EMA 9", "EMA
             "Candle patterns": [], "Likely range": []}
 DEFAULT_OVERLAYS = {True: ["EMA 9/21", "VWAP", "Candle patterns", "Likely range"],  # intraday
                     False: ["Moving averages", "Support/resistance", "Candle patterns", "Likely range"]}
+BEGINNER_OVERLAYS = {True: ["EMA 9/21", "VWAP", "Likely range"],  # intraday
+                     False: ["Moving averages", "Support/resistance", "Likely range"]}
 MAX_GAP = {True: 0.01, False: 0.03}  # furthest a suggested entry may be from the price: intraday, daily
 AHEAD = 10  # candles the likely range looks ahead
 
@@ -151,42 +155,109 @@ def price_charts(df, found_levels, lines, intraday=False, patterns=False, cone=N
     return candles, rsi_chart, macd_chart, volume
 
 
-def suggestion_panel(key, symbol, bars, bar, chart_name, held, max_gap):
-    """The AI suggestion button and box. Returns the suggestion for this chart, if there is one."""
+def your_call(key, symbol, bars, bar, chart_name, timeframe, price, held, max_gap):
+    """You pick buy, sell or wait and say why, then the AI suggests and compares. Returns the AI's idea, if any."""
     ideas = st.session_state.setdefault("ideas", {})
-    if st.button("AI suggestion", type="primary", help="The coach reads every indicator here and suggests buy, sell "
-                 "or wait, with an entry, stop and target drawn on the chart. Runs Claude Code on your Claude plan."):
+    st.markdown("**Your call first**: what would you do here, and why? Then compare with the AI.")
+    left, right = st.columns([2, 3])
+    mine = left.radio("Your call", ["buy", "sell", "wait"], index=None, horizontal=True, key=f"mine:{key}",
+                      label_visibility="collapsed")
+    why = right.text_input("Why?", key=f"why:{key}", max_chars=coach.MAX_TEXT_CHARS, label_visibility="collapsed",
+                           placeholder="Why? e.g. price bounced off support and RSI is rising")
+    if st.button("Compare with the AI", type="primary", disabled=not (mine and why.strip()),
+                 help="The coach reads every indicator here, suggests buy, sell or wait with an entry, stop and "
+                      "target drawn on the chart, and says where it agrees with you. Runs Claude Code on your plan."):
         settings = load_config()["coach"]
-        prompt = coach.suggest_prompt(symbol, coach.chart_facts(bars, bar), chart_name, held, max_gap)
+        prompt = coach.suggest_prompt(symbol, coach.chart_facts(bars, bar), chart_name, held, max_gap, mine, why)
         with st.spinner("The coach is reading the chart..."):
             try:
-                ideas[key] = coach.suggest(prompt, price, held, max_gap, settings["model"], settings["calls_per_hour"])
+                idea = coach.suggest(prompt, price, held, max_gap, settings["model"], settings["calls_per_hour"])
             except coach.OffTopic as e:
-                agent.log({"type": "coach_refusal", "button": "AI suggestion", "prompt": prompt}, agent.LOG_PATH)
+                agent.log({"type": "coach_refusal", "button": "Compare with the AI", "prompt": prompt}, agent.LOG_PATH)
                 st.warning(str(e))
             except coach.CoachError as e:
                 st.error(f"Coach unavailable: {e}")
+            else:
+                ideas[key] = {**idea, "mine": mine, "at": bars["date"].iloc[-1]}
+                agent.log({"type": "call", "symbol": symbol, "timeframe": timeframe, "price": price, "mine": mine,
+                           "my_reason": why.strip(), "ai": idea["action"], "confidence": idea["confidence"],
+                           **{k: idea[k] for k in ("entry", "stop", "target")}}, agent.LOG_PATH)
     idea = ideas.get(key)
     if idea:
-        with st.container(border=True):
-            color = {"buy": "green", "sell": "orange"}.get(idea["action"], "gray")
-            line = f"**AI suggests: :{color}[{idea['action'].upper()}]** ({idea['confidence']} confidence)"
-            if idea["action"] == "buy":
-                risk, reward = idea["entry"] - idea["stop"], idea["target"] - idea["entry"]
-                line += (f" · entry ${idea['entry']:,.2f} · stop ${idea['stop']:,.2f} · target ${idea['target']:,.2f}"
-                         f" · risks ${risk:,.2f} a share to make ${reward:,.2f} (1 : {reward / risk:.1f})")
-            elif idea["action"] == "sell":
-                line += f" · sell at ${idea['entry']:,.2f}"
-            st.markdown(line)
-            st.markdown(idea["answer"])
-            if idea["action"] != "wait" and st.button("Fill the order ticket", help="Copies this plan into the ticket. "
-                                                      "Nothing is sent until you write your reason and press Place order."):
-                st.session_state.setdefault("fills", {})[symbol] = coach.ticket_fill(
-                    idea, equity, held, guardrails.MAX_POSITION_PCT)
-                st.rerun()
-            st.caption("An idea from an AI reading indicators, checked in code for sensible prices. Not advice and "
-                       "not a forecast: decide for yourself.")
+        color = {"buy": "green", "sell": "orange"}
+        line = (f"You: **:{color.get(idea['mine'], 'gray')}[{idea['mine'].upper()}]** · AI: "
+                f"**:{color.get(idea['action'], 'gray')}[{idea['action'].upper()}]** ({idea['confidence']} confidence)")
+        if idea["action"] == "buy":
+            risk, reward = idea["entry"] - idea["stop"], idea["target"] - idea["entry"]
+            line += (f"  \nEntry ${idea['entry']:,.2f} · stop ${idea['stop']:,.2f} · target ${idea['target']:,.2f}"
+                     f" · risks ${risk:,.2f} a share to make ${reward:,.2f} (1 : {reward / risk:.1f})")
+        elif idea["action"] == "sell":
+            line += f"  \nSell at ${idea['entry']:,.2f}"
+        st.markdown(line)
+        ago = int((bars["date"] > idea["at"]).sum())
+        if ago:
+            st.caption(f"Made {ago} {bar}{'s' if ago > 1 else ''} ago; the chart has moved since.")
+        st.markdown(idea["answer"])
+        if idea["action"] != "wait" and st.button("Fill the order ticket", help="Copies this plan into the ticket. "
+                                                  "Nothing is sent until you write your reason and press Place order."):
+            st.session_state.setdefault("fills", {})[symbol] = coach.ticket_fill(
+                idea, equity, held, guardrails.MAX_POSITION_PCT)
+            st.rerun()
+        st.caption("An idea from an AI reading indicators, checked in code for sensible prices. Not advice and "
+                   "not a forecast: decide for yourself.")
     return idea
+
+
+def chart_panel(symbol, timeframe, bar, chart_name, advanced):
+    """The read box, the chart and the explanations. Runs as a fragment, so it can refresh on its own."""
+    bars = load_bars(symbol, 300, timeframe)
+    if bars.empty:
+        st.warning(f"No price history for {symbol}.")
+        return
+    intraday = timeframe != "1Day"
+    last, price = bars.iloc[-1], broker.latest_price(symbol)
+    held = positions.get(symbol, {}).get("qty", 0)
+    with st.container(border=True):
+        score, label, reasons = signal(bars, bar)
+        color = {"Bullish": "green", "Bearish": "red"}.get(label, "gray")
+        st.markdown(f"**Signal: :{color}[{label}]** ({score:+d} on a scale of -5 to +5). "
+                    "A summary of the indicators, not a prediction.")
+        with st.expander("Why this score?"):
+            st.markdown("\n".join(f"- **{p:+d}** {text}" for p, text in reasons))
+        idea = your_call(f"{symbol}:{timeframe}", symbol, bars, bar, chart_name, timeframe, price, held,
+                         MAX_GAP[intraday])
+    options = [o for o in OVERLAYS if intraday or o != "VWAP"] if advanced else BEGINNER_OVERLAYS[intraday]
+    picked = st.multiselect("Show on chart", options,
+                            default=DEFAULT_OVERLAYS[intraday] if advanced else BEGINNER_OVERLAYS[intraday])
+    shown = bars.tail(CHART_BARS)
+    found = levels(shown) if "Support/resistance" in picked else []
+    cone = likely_range(bars, AHEAD) if "Likely range" in picked else None
+    candles, rsi_chart, macd_chart, volume = price_charts(
+        shown, found, [line for o in picked for line in OVERLAYS[o]], intraday, "Candle patterns" in picked, cone, idea)
+    for chart in (candles, rsi_chart, macd_chart, volume) if advanced else (candles, rsi_chart, volume):
+        st.altair_chart(chart, width="stretch")
+    if market_open:
+        st.caption(f"Updates every minute while the market is open. Last candle: {last['date']:{'%b %d %H:%M' if intraday else '%b %d'}}.")
+    if "Support/resistance" in picked:
+        for kind, color in (("support", "green"), ("resistance", "red")):
+            prices = ", ".join(f"${lv['price']:,.2f} ({lv['touches']}x)" for lv in found if lv["kind"] == kind)
+            st.markdown(f":{color}[**{kind.title()}**] (dashed {color} lines): {prices or 'none found nearby'}")
+    if cone is not None:
+        inside, checked = range_record(bars, AHEAD)
+        st.markdown(f":blue[**Likely range**] (shaded cone) in {AHEAD} {bar}s: ${cone['low'].iloc[-1]:,.2f} to "
+                    f"${cone['high'].iloc[-1]:,.2f}. It shows how far, not which way."
+                    + (f" On this chart, price ended inside it {inside:.0%} of the time ({checked} checks; "
+                       "about 67% is right)." if checked else ""))
+    if "Candle patterns" in picked:
+        record = pattern_record(bars)
+        st.markdown("**Candle patterns** (triangles), how often each moved the expected way within 5 "
+                    f"{bar}s on this chart: " + ("; ".join(
+                        f"{name} {hit:.0%} of {n} times (any {bar}: {base:.0%})"
+                        for name, (n, hit, base) in record.items()) or "none found"))
+    coach_panel(f"chart:{symbol}:{timeframe}:{last['date']}", "Explain this chart",
+                lambda: coach.explain_chart_prompt(symbol, coach.chart_facts(bars, bar), chart_name))
+    with st.expander("What do these lines mean?"):
+        st.markdown(INDICATOR_HELP)
 
 
 def coach_panel(key, label, make_prompt):
@@ -207,11 +278,12 @@ def coach_panel(key, label, make_prompt):
             st.markdown(answers[key])
 
 
-def read_journal():
+def read_log(kind):
+    """Log entries of one type: "order" (the journal) or "call" (your calls vs the AI's)."""
     if not agent.LOG_PATH.exists():
         return []
     lines = agent.LOG_PATH.read_text(encoding="utf-8").splitlines()
-    return [e for e in map(json.loads, filter(None, lines)) if e.get("type") == "order"]
+    return [e for e in map(json.loads, filter(None, lines)) if e.get("type") == kind]
 
 
 # --- account ---------------------------------------------------------------
@@ -230,6 +302,8 @@ with st.sidebar:
     st.metric("Cash", f"${account['cash']:,.2f}")
     st.metric("Buying power", f"${account['buying_power']:,.2f}")
     st.write(f"Market is **{'open' if market_open else 'closed'}**.")
+    advanced = st.toggle("Advanced view", help="Shows every indicator (MACD, Bollinger Bands, candle patterns...). "
+                         "The beginner view keeps the chart to a few.")
     st.caption("Alpaca paper account: fake money. Nothing here is investment advice.")
 
 if "flash" in st.session_state:
@@ -247,51 +321,9 @@ with trade_tab:
         timeframe, bar, chart_name = TIMEFRAMES[st.radio(
             "Chart", list(TIMEFRAMES), horizontal=True,
             help="Daily candles suit swing trading (days to weeks). 5 and 15 minute candles suit day trading.")]
-        bars = load_bars(symbol, 300, timeframe)
-        if bars.empty:
-            st.warning(f"No price history for {symbol}.")
-        else:
-            score, label, reasons = signal(bars, bar)
-            color = {"Bullish": "green", "Bearish": "red"}.get(label, "gray")
-            st.info(f"**Signal: :{color}[{label}]** ({score:+d} on a scale of -5 to +5). "
-                    "A summary of the indicators below, not a prediction.")
-            with st.expander("Why this score?"):
-                st.markdown("\n".join(f"- **{p:+d}** {text}" for p, text in reasons))
-            intraday = timeframe != "1Day"
-            last = bars.iloc[-1]
-            held = positions.get(symbol, {}).get("qty", 0)
-            idea = suggestion_panel(f"idea:{symbol}:{timeframe}:{last['date']}", symbol, bars, bar, chart_name,
-                                    held, MAX_GAP[intraday])
-            options = [o for o in OVERLAYS if intraday or o != "VWAP"]
-            picked = st.multiselect("Show on chart", options, default=DEFAULT_OVERLAYS[intraday])
-            shown = bars.tail(CHART_BARS)
-            found = levels(shown) if "Support/resistance" in picked else []
-            cone = likely_range(bars, AHEAD) if "Likely range" in picked else None
-            for chart in price_charts(shown, found, [line for o in picked for line in OVERLAYS[o]], intraday,
-                                      "Candle patterns" in picked, cone, idea):
-                st.altair_chart(chart, width="stretch")
-            if "Support/resistance" in picked:
-                for kind, color in (("support", "green"), ("resistance", "red")):
-                    prices = ", ".join(f"${lv['price']:,.2f} ({lv['touches']}x)" for lv in found if lv["kind"] == kind)
-                    st.markdown(f":{color}[**{kind.title()}**] (dashed {color} lines): {prices or 'none found nearby'}")
-            if cone is not None:
-                inside, checked = range_record(bars, AHEAD)
-                st.markdown(f":blue[**Likely range**] (shaded cone) in {AHEAD} {bar}s: ${cone['low'].iloc[-1]:,.2f} to "
-                            f"${cone['high'].iloc[-1]:,.2f}. It shows how far, not which way."
-                            + (f" On this chart, price ended inside it {inside:.0%} of the time ({checked} checks; "
-                               "about 67% is right)." if checked else ""))
-            if "Candle patterns" in picked:
-                record = pattern_record(bars)
-                st.markdown("**Candle patterns** (triangles), how often each moved the expected way within 5 "
-                            f"{bar}s on this chart: " + ("; ".join(
-                                f"{name} {hit:.0%} of {n} times (any {bar}: {base:.0%})"
-                                for name, (n, hit, base) in record.items()) or "none found"))
-            st.caption(f"Last close ${last['close']:,.2f} · SMA 50 ${last['SMA 50']:,.2f} · "
-                       f"SMA 200 ${last['SMA 200']:,.2f} · RSI {last['RSI']:.0f}")
-            coach_panel(f"chart:{symbol}:{timeframe}:{last['date']}", "Explain this chart",
-                        lambda: coach.explain_chart_prompt(symbol, coach.chart_facts(bars, bar), chart_name))
-        with st.expander("What do these lines mean?"):
-            st.markdown(INDICATOR_HELP)
+        # While the market is open only this part reruns each minute, so the ticket keeps what you typed.
+        st.fragment(chart_panel, run_every=60 if market_open else None)(symbol, timeframe, bar, chart_name, advanced)
+    bars = load_bars(symbol, 300, timeframe)
 
     with ticket_col:
         st.subheader("Order ticket")
@@ -409,7 +441,7 @@ with positions_tab:
 
 # --- journal -----------------------------------------------------------------
 with journal_tab:
-    entries = read_journal()
+    entries = read_log("order")
     if not entries:
         st.info("No trades yet. Every order you or the agent send (or that gets blocked) shows up here.")
     else:
@@ -425,3 +457,19 @@ with journal_tab:
         picked = trades[st.selectbox("Trade", list(trades))]
         coach_panel(f"review:{picked.get('time')}:{picked.get('symbol')}", "Review this trade",
                     lambda: coach.review_trade_prompt(picked, coach.since_facts(load_bars(picked["symbol"]), picked)))
+
+    calls = read_log("call")
+    st.subheader("Your calls vs the AI")
+    if not calls:
+        st.caption("None yet. On the Trade tab, make your call and press Compare with the AI.")
+    else:
+        now = {sym: broker.latest_price(sym) for sym in {c["symbol"] for c in calls}}
+        rows = [{"Time": c["time"][:16].replace("T", " "), "Symbol": c["symbol"], "Chart": c["timeframe"],
+                 "You": c["mine"], "AI": c["ai"], "Price then": c["price"],
+                 "Move since %": (now[c["symbol"]] / c["price"] - 1) * 100} for c in calls[::-1]]
+        agree = sum(c["mine"] == c["ai"] for c in calls)
+        st.caption(f"You agreed with the AI on {agree} of {len(calls)} calls. A buy call is right if the price "
+                   "rose since, a sell call if it fell, and wait if it barely moved.")
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", column_config={
+            "Price then": st.column_config.NumberColumn(format="$%.2f"),
+            "Move since %": st.column_config.NumberColumn(format="%+.2f%%")})

@@ -248,10 +248,11 @@ def explain_chart_prompt(symbol, facts, chart="daily"):
             "Don't tell me to buy or sell.")
 
 
-def suggest_prompt(symbol, facts, chart, held, max_gap):
+def suggest_prompt(symbol, facts, chart, held, max_gap, my_call, my_reason):
     trader = "a swing trader (holding days to weeks)" if chart == "daily" else "a day trader (out by the close)"
     return (f"Read these indicators for {symbol} on the {chart} chart and suggest one paper trade for a beginner "
             f"who trades like {trader}, or say wait.\n\n{facts}\n\nI own {held:g} shares of {symbol}.\n\n"
+            f"My own call, made before seeing yours: {my_call}, because {fence(my_reason)}\n\n"
             "Rules for your JSON answer:\n"
             f"- action buy: entry is a limit price at most {max_gap:.0%} from the last close. stop is below the entry "
             "where the idea is proven wrong (just under support, or about 1.5 to 2 ATR away). target is above the "
@@ -260,7 +261,8 @@ def suggest_prompt(symbol, facts, chart, held, max_gap):
             "- action sell: only if I own shares; entry is the price to sell at; stop and target are null.\n"
             "- action wait: entry, stop and target are null. Waiting is a good answer when the indicators disagree.\n"
             "- confidence: low, medium or high, from how many indicators agree.\n"
-            "- answer: at most 120 words. Name the indicators that drove the idea and what would prove it wrong, "
+            "- answer: at most 150 words. Start with one or two sentences on where you agree or differ with my "
+            "call and why, judging my reasoning, not just my conclusion. Then name the indicators that drove the idea and what would prove it wrong, "
             "explaining any term in a few words. Say it's an idea to check, not a sure thing.")
 
 

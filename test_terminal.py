@@ -88,7 +88,7 @@ class TerminalTests(unittest.TestCase):
 
     def test_intraday_chart_and_signal(self):
         at = self.app()
-        self.assertIn("Signal:", at.info[0].value)
+        self.assertTrue(any("Signal:" in m.value for m in at.markdown))
         with mock.patch("coach.ask", return_value="ok") as ask:
             next(r for r in at.radio if r.label == "Chart").set_value("5 min").run()
             self.assertFalse(at.exception, at.exception)
@@ -104,16 +104,30 @@ class TerminalTests(unittest.TestCase):
         self.assertFalse(any("dashed green lines" in m.value or "(shaded cone)" in m.value for m in at.markdown))
         next(r for r in at.radio if r.label == "Chart").set_value("5 min").run()
         self.assertIn("VWAP", at.multiselect[0].value)
+        self.assertNotIn("Candle patterns", at.multiselect[0].options)  # beginner view keeps it short
+        self.assertEqual(len(at.get("vega_lite_chart")), 3)  # no MACD panel
+        at.toggle[0].set_value(True).run()
+        self.assertIn("Candle patterns", at.multiselect[0].options)
+        self.assertEqual(len(at.get("vega_lite_chart")), 4)
 
     def test_ai_suggestion_draws_and_fills_ticket_without_sending(self):
         idea = {"action": "buy", "entry": 199.5, "stop": 195.0, "target": 210.0, "confidence": "medium",
                 "answer": "Uptrend above the averages."}
         with mock.patch("coach.suggest", return_value=idea) as suggest:
             at = self.app()
-            next(b for b in at.button if b.label == "AI suggestion").click().run()
+            compare = lambda: next(b for b in at.button if b.label == "Compare with the AI")  # noqa: E731
+            self.assertTrue(compare().disabled)  # your call comes first
+            next(r for r in at.radio if r.label == "Your call").set_value("wait").run()
+            next(t for t in at.text_input if t.label == "Why?").input("RSI is flat").run()
+            compare().click().run()
         self.assertFalse(at.exception, at.exception)
-        self.assertIn("swing trader", suggest.call_args.args[0])
-        self.assertTrue(any("AI suggests" in m.value and "1 : 2.3" in m.value for m in at.markdown))
+        prompt = suggest.call_args.args[0]
+        self.assertIn("swing trader", prompt)
+        self.assertIn("My own call, made before seeing yours: wait, because <learner_text>RSI is flat", prompt)
+        self.assertTrue(any("You: **:gray[WAIT]** · AI: **:green[BUY]**" in m.value and "1 : 2.3" in m.value
+                            for m in at.markdown))
+        call = json.loads(self.log.read_text().splitlines()[0])
+        self.assertEqual((call["type"], call["mine"], call["ai"], call["entry"]), ("call", "wait", "buy", 199.5))
         next(b for b in at.button if b.label == "Fill the order ticket").click().run()
         number = {n.label: n.value for n in at.number_input}
         self.assertEqual((number["Limit price ($)"], number["Stop price ($)"], number["Take-profit price ($)"]),
@@ -124,6 +138,7 @@ class TerminalTests(unittest.TestCase):
         self.place_button(at).click().run()
         self.assertEqual(self.broker.submitted, [("AAPL", "buy", 50)])
         self.assertEqual(next(n for n in at.number_input if n.label == "Shares").value, 1)  # ticket resets
+        self.assertTrue(any("agreed with the AI on 0 of 1" in c.value for c in at.caption))  # journal tab
 
     def test_reason_box_is_capped(self):
         self.assertEqual(self.app().text_area[0].max_chars, coach.MAX_TEXT_CHARS)
