@@ -5,11 +5,12 @@ Usage: python agent.py [--dry-run]
 """
 import argparse
 import json
-import os
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 import guardrails
+from config import load_dotenv
 
 MODEL = "claude-opus-5-5"
 ROOT = Path(__file__).parent
@@ -30,6 +31,7 @@ Limits:
 - At most {guardrails.MAX_ORDERS_PER_RUN} orders per run
 - No short selling
 - No new buys after equity drops {guardrails.DAILY_LOSS_LIMIT_PCT:.0%} in a day
+- No orders while the market is closed
 
 Finish with a 3 to 5 sentence summary of what you did and why."""
 
@@ -95,7 +97,8 @@ class Session:
         order = {"symbol": args["symbol"].upper(), "side": args["side"], "qty": args["qty"]}
         price = self.broker.latest_price(order["symbol"]) if order["symbol"] in guardrails.WATCHLIST else 0.0
         blocked = guardrails.check_order(order, self.broker.account(), self.broker.positions(),
-                                         price, len(self.orders))
+                                         price, len(self.orders), open_orders=self.broker.open_orders(),
+                                         market_open=self.broker.market_open())
         if blocked:
             result = {"status": "blocked", "why": blocked}
         elif self.dry_run:
@@ -104,7 +107,7 @@ class Session:
             result = {"status": "submitted", **self.broker.submit_order(**order)}
         if not blocked:
             self.orders.append(order)
-        log({"type": "order", **order, "price": price, "reason": args["reason"], **result}, self.log_path)
+        log({"type": "order", "source": "agent", **order, "price": price, "reason": args["reason"], **result}, self.log_path)
         print(f"  {order['side']} {order['qty']} {order['symbol']} @ ~${price:,.2f}: {result['status']}"
               + (f" ({blocked})" if blocked else ""))
         return result
@@ -145,14 +148,6 @@ def run(session, client):
     return f"Stopped after {MAX_TURNS} turns without finishing."
 
 
-def load_dotenv(path=ROOT / ".env"):
-    if path.exists():
-        for line in path.read_text().splitlines():
-            if "=" in line and not line.lstrip().startswith("#"):
-                key, value = line.split("=", 1)
-                os.environ.setdefault(key.strip(), value.strip())
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--dry-run", action="store_true", help="check orders against the limits but don't send them")
@@ -162,8 +157,11 @@ def main():
     import anthropic
     from broker import AlpacaPaper
 
-    broker = AlpacaPaper()
-    before = broker.account()["equity"]
+    try:
+        broker = AlpacaPaper()
+        before = broker.account()["equity"]
+    except (RuntimeError, OSError) as e:  # missing/wrong keys or no connection: say so, no traceback
+        sys.exit(f"Can't reach Alpaca: {e}")
     session = Session(broker, dry_run=args.dry_run)
     print(f"Equity: ${before:,.2f}" + ("  (dry run)" if args.dry_run else ""))
     summary = run(session, anthropic.Anthropic())

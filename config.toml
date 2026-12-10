@@ -1,0 +1,15 @@
+# Limits checked in code before any order (the agent's or yours) reaches Alpaca.
+# Edit and save; the next run of the agent or the terminal picks them up.
+
+[limits]
+# Only these symbols can be traded.
+watchlist = ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "SPY", "QQQ"]
+
+# Any one symbol at most this share of equity (0.10 = 10%).
+max_position_pct = 0.10
+
+# The agent places at most this many orders per run.
+max_orders_per_run = 3
+
+# No new buys once equity is down this much from yesterday's close (0.02 = 2%).
+daily_loss_limit_pct = 0.02

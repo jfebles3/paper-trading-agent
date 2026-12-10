@@ -4,6 +4,8 @@ An AI agent that manages a small stock portfolio on an Alpaca **paper** account 
 
 The model decides *what it wants to do*. The code decides *what it's allowed to do*.
 
+It also comes with a **trading terminal**, a local web app where you place paper trades yourself: a price chart with indicators, an order ticket with stop-loss and take-profit, your positions against SPY, and a journal of every order. Your orders go through the same limits as the agent's.
+
 ## How it works
 
 ```
@@ -20,18 +22,26 @@ Alpaca paper API ──► order logged to logs/decisions.jsonl
 | File | What it does |
 |---|---|
 | `agent.py` | The tool-calling loop, tool definitions, logging, CLI |
-| `guardrails.py` | The hard limits. Pure functions, no network |
+| `terminal.py` | The trading terminal (Streamlit) |
+| `config.toml` | The limits: watchlist, position cap, orders per run, daily loss limit. Edit this, not the code |
+| `guardrails.py` | Checks each order against the limits. Pure functions, no network |
 | `broker.py` | Tiny Alpaca client (standard library only), hard-coded to the paper URL |
-| `test_agent.py` | Offline tests for the limits and the agent loop, using a fake broker and a fake model |
+| `indicators.py` | Moving averages and RSI for the chart |
+| `test_agent.py`, `test_terminal.py` | Offline tests for the limits, the agent loop and the terminal, using a fake broker and a fake model |
 
 ## Guardrails
+
+Defaults below; change them in `config.toml`.
 
 | Rule | Limit |
 |---|---|
 | Symbols | Watchlist only: AAPL, MSFT, NVDA, AMZN, GOOGL, META, SPY, QQQ |
 | Position size | Any one symbol at most 10% of equity |
-| Orders per run | 3 |
+| Orders per run | 3 (agent only) |
+| Market hours | No market orders while the market is closed (a limit order can wait for the open) |
+| Open orders | Orders that haven't filled yet count toward the position cap and the shares you can sell |
 | Short selling | Not allowed. Sells must be shares you already own |
+| Stop-loss / take-profit | Buys only. Stop must be below the entry price, take-profit above |
 | Daily loss | No new buys once equity is down 2% from yesterday's close (sells still allowed) |
 | Account | Paper only. The trading URL is a constant, so there's no setting that switches to real money |
 
@@ -39,8 +49,10 @@ Blocked orders aren't errors. The reason goes back to the model so it can adjust
 
 ## Setup
 
+Needs Python 3.11 or newer.
+
 1. Make a free [Alpaca](https://alpaca.markets) account and create **paper trading** API keys.
-2. Sign in to the Claude API with `ant auth login`, or set `ANTHROPIC_API_KEY`.
+2. For the agent only: sign in to the Claude API with `ant auth login`, or set `ANTHROPIC_API_KEY`. The terminal doesn't use Claude.
 3. Install and configure:
 
 ```powershell
@@ -53,12 +65,13 @@ copy .env.example .env   # then paste your Alpaca paper keys into .env
 ## Run
 
 ```powershell
+streamlit run terminal.py   # the trading terminal, opens in your browser
 python agent.py --dry-run   # checks orders against the limits but doesn't send them
 python agent.py             # sends allowed orders to the paper account
 python -m unittest -v       # offline tests, no keys needed
 ```
 
-Each run costs a few cents of Claude API usage. Every proposed order (allowed or blocked) and the end-of-run summary are appended to `logs/decisions.jsonl`.
+Each agent run costs a few cents of Claude API usage. The terminal is free. Every order (yours or the agent's, allowed or blocked) and each agent run's summary are appended to `logs/decisions.jsonl`, which the terminal's Journal tab shows.
 
 ## How this was built
 

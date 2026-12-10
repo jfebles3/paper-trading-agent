@@ -1,19 +1,35 @@
 """Offline tests: no API keys, no network. Run with: python -m unittest -v"""
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace as NS
+from unittest import mock
+
+import pandas as pd
 
 import agent
+import broker
+import config
 import guardrails
+import indicators
 
 ACCOUNT = {"equity": 100_000.0, "last_equity": 100_000.0, "cash": 50_000.0, "buying_power": 50_000.0}
 
 
-def check(symbol="AAPL", side="buy", qty=10, price=200.0, positions=None, account=None, orders=0):
-    return guardrails.check_order({"symbol": symbol, "side": side, "qty": qty},
-                                  account or ACCOUNT, positions or {}, price, orders)
+def check(symbol="AAPL", side="buy", qty=10, price=200.0, positions=None, account=None, orders=0,
+          open_orders=(), market_open=True, **order):
+    return guardrails.check_order({"symbol": symbol, "side": side, "qty": qty, **order},
+                                  account or ACCOUNT, positions or {}, price, orders,
+                                  open_orders=list(open_orders), market_open=market_open)
+
+
+HELD = {"AAPL": {"qty": 5, "market_value": 1000.0}}
+
+
+def open_order(side="buy", qty=10, limit_price=None, symbol="AAPL"):
+    return {"symbol": symbol, "side": side, "qty": qty, "limit_price": limit_price}
 
 
 class GuardrailTests(unittest.TestCase):
@@ -52,19 +68,101 @@ class GuardrailTests(unittest.TestCase):
     def test_bad_qty(self):
         self.assertIn("whole number", check(qty=0))
 
+    def test_market_order_blocked_when_closed(self):
+        self.assertIn("market is closed", check(market_open=False))
+        self.assertIn("market is closed", check(side="sell", qty=1, positions=HELD, market_open=False))
+
+    def test_limit_order_allowed_when_closed(self):
+        self.assertIsNone(check(type="limit", limit_price=199.0, market_open=False))
+
+    def test_limit_needs_price(self):
+        self.assertIn("limit price", check(type="limit"))
+
+    def test_open_buys_count_toward_cap(self):
+        # 40 queued at $200 = $8,000, plus 15 x $200 = $3,000, over $10,000
+        self.assertIn("open buy orders", check(qty=15, open_orders=[open_order(qty=40)]))
+        self.assertIsNone(check(qty=15, open_orders=[open_order(qty=40, symbol="MSFT")]))  # other symbols don't count
+
+    def test_queued_limit_buy_valued_at_limit(self):
+        self.assertIn("cap", check(qty=1, open_orders=[open_order(qty=10, limit_price=990.0)]))
+
+    def test_open_sells_reduce_shares_available(self):
+        self.assertIn("open sell orders", check(side="sell", qty=5, positions=HELD,
+                                                open_orders=[open_order(side="sell", qty=1)]))
+        self.assertIsNone(check(side="sell", qty=4, positions=HELD, open_orders=[open_order(side="sell", qty=1)]))
+
+    def test_limit_cost_uses_limit_price(self):
+        self.assertIn("cap", check(qty=10, type="limit", limit_price=1_100.0))  # $11,000 at the limit
+
+    def test_stop_and_take_profit_sides(self):
+        self.assertIsNone(check(stop_loss=190.0, take_profit=220.0))
+        self.assertIn("below the entry", check(stop_loss=200.0))
+        self.assertIn("above the entry", check(take_profit=199.0))
+        self.assertIn("only be attached to a buy", check(side="sell", qty=1, positions=HELD, stop_loss=190.0))
+
+
+class ConfigTests(unittest.TestCase):
+    def write(self, text):
+        path = Path(tempfile.mkdtemp()) / "config.toml"
+        path.write_text(text)
+        return path
+
+    def test_repo_config_loads(self):
+        self.assertIn("SPY", config.load()["limits"]["watchlist"])
+
+    def test_bad_values_explain_themselves(self):
+        base = 'watchlist = ["aapl"]\nmax_position_pct = 0.1\nmax_orders_per_run = 3\ndaily_loss_limit_pct = 0.02\n'
+        self.assertEqual(config.load(self.write("[limits]\n" + base))["limits"]["watchlist"], ["AAPL"])
+        with self.assertRaisesRegex(ValueError, "between 0 and 1"):
+            config.load(self.write("[limits]\n" + base.replace("0.1", "10")))
+        with self.assertRaisesRegex(ValueError, "missing 'watchlist'"):
+            config.load(self.write("[limits]\n" + base.split("\n", 1)[1]))
+
+    def test_dotenv_strips_quotes(self):
+        env = Path(tempfile.mkdtemp()) / ".env"
+        env.write_text('PTA_TEST_KEY="abc"\n# comment\n')
+        with mock.patch.dict(os.environ, {}, clear=False):
+            config.load_dotenv(env)
+            self.assertEqual(os.environ["PTA_TEST_KEY"], "abc")
+
+
+class BrokerTests(unittest.TestCase):
+    def test_missing_keys_message(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "Copy .env.example to .env"):
+                broker.AlpacaPaper()
+
+
+class IndicatorTests(unittest.TestCase):
+    def test_rsi(self):
+        self.assertEqual(indicators.rsi(pd.Series(range(1, 31), dtype=float)).iloc[-1], 100)
+        zigzag = pd.Series([100 + (i % 2) for i in range(60)], dtype=float)
+        self.assertAlmostEqual(indicators.rsi(zigzag).iloc[-1], 50, delta=5)
+        self.assertTrue(indicators.rsi(pd.Series(range(10), dtype=float)).isna().all())  # not enough days yet
+
+    def test_sma(self):
+        self.assertEqual(indicators.sma(pd.Series([1.0, 2.0, 3.0]), 3).iloc[-1], 2.0)
+
 
 class FakeBroker:
     def __init__(self):
-        self.submitted = []
+        self.submitted, self.orders, self.is_open = [], [], True
 
     def account(self): return dict(ACCOUNT)
-    def market_open(self): return True
+    def market_open(self): return self.is_open
     def positions(self): return {}
+    def open_orders(self): return list(self.orders)
     def latest_price(self, symbol): return 200.0
-    def bars(self, symbol, days): return [{"date": "2026-12-08", "close": 200.0}] * days
     def news(self, symbol): return []
+    def portfolio_history(self, period): return []
+    def cancel_order(self, order_id): self.orders = [o for o in self.orders if o["id"] != order_id]
 
-    def submit_order(self, symbol, side, qty):
+    def bars(self, symbol, days):
+        dates = pd.bdate_range(end="2026-12-08", periods=days).strftime("%Y-%m-%d")
+        return [{"date": d, "open": 199.0, "high": 202.0, "low": 198.0, "close": 200.0 + i % 3, "volume": 1000}
+                for i, d in enumerate(dates)]
+
+    def submit_order(self, symbol, side, qty, order_type="market", limit_price=None, stop_loss=None, take_profit=None):
         self.submitted.append((symbol, side, qty))
         return {"order_id": "fake-1", "broker_status": "accepted"}
 
@@ -103,6 +201,15 @@ class SessionTests(unittest.TestCase):
         results = [s.propose_order(order(qty=1))["status"] for _ in range(guardrails.MAX_ORDERS_PER_RUN + 1)]
         self.assertEqual(results[-1], "blocked")
         self.assertEqual(len(self.broker.submitted), guardrails.MAX_ORDERS_PER_RUN)
+
+    def test_market_closed_blocks_agent(self):
+        self.broker.is_open = False
+        self.assertIn("market is closed", self.session().propose_order(order())["why"])
+        self.assertEqual(self.broker.submitted, [])
+
+    def test_queued_orders_count_toward_cap(self):
+        self.broker.orders = [{"symbol": "AAPL", "side": "buy", "qty": 45, "limit_price": None}]
+        self.assertEqual(self.session().propose_order(order())["status"], "blocked")  # 45 + 10 shares x $200 > $10k
 
     def test_days_clamped(self):
         self.assertEqual(len(self.session().run_tool("get_price_history", {"symbol": "aapl", "days": 500})), 60)
