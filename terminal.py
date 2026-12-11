@@ -58,8 +58,9 @@ INDICATOR_HELP = """- **Candles**: each one is a day (or 5 / 15 minutes). Green 
 - **Volume** is from the IEX exchange only (free data feed), so it's a fraction of total market volume.
 - Intraday times are New York time. The market is open 9:30am to 4:00pm on weekdays."""
 
-LINE_COLORS = {"SMA 50": "#f5a623", "SMA 200": "#4a90e2", "EMA 9": "#00bcd4", "EMA 21": "#e056fd",
-               "BB upper": "#7f8c8d", "BB lower": "#7f8c8d", "VWAP": "#f1c40f"}
+UP, DOWN, BLUE, MUTED = "#27c485", "#f0616d", "#578bfa", "#5b616e"  # same palette as .streamlit/config.toml
+LINE_COLORS = {"SMA 50": "#f4b000", "SMA 200": BLUE, "EMA 9": "#4cc9f0", "EMA 21": "#b18cfe",
+               "BB upper": "#a8acb3", "BB lower": "#a8acb3", "VWAP": "#e8e9eb"}
 OVERLAYS = {"Moving averages": ["SMA 50", "SMA 200"], "EMA 9/21": ["EMA 9", "EMA 21"],
             "Bollinger Bands": ["BB upper", "BB lower"], "VWAP": ["VWAP"], "Support/resistance": [],
             "Candle patterns": [], "Likely range": []}
@@ -110,7 +111,7 @@ def price_charts(df, found_levels, lines, intraday=False, patterns=False, cone=N
     x = alt.X("when:O", title=None, sort=None, scale=alt.Scale(domain=slots),
               axis=alt.Axis(values=ticks + slots[-1:] if cone is not None else ticks, labelAngle=0))
     base = alt.Chart(df).encode(x=x)
-    up_down = alt.condition("datum.open <= datum.close", alt.value("#26a69a"), alt.value("#ef5350"))
+    up_down = alt.condition("datum.open <= datum.close", alt.value(UP), alt.value(DOWN))
     wick = base.mark_rule().encode(y=alt.Y("low:Q", scale=alt.Scale(zero=False), title="Price ($)"),
                                    y2="high:Q", color=up_down)
     body = base.mark_bar(size=4).encode(y="open:Q", y2="close:Q", color=up_down)
@@ -122,17 +123,17 @@ def price_charts(df, found_levels, lines, intraday=False, patterns=False, cone=N
     if found_levels:
         layers.append(alt.Chart(pd.DataFrame(found_levels)).mark_rule(strokeDash=[6, 4]).encode(
             y="price:Q", tooltip=["kind:N", "price:Q", "touches:Q"], color=alt.Color(
-                "kind:N", legend=None, scale=alt.Scale(domain=["support", "resistance"], range=["#26a69a", "#ef5350"]))))
+                "kind:N", legend=None, scale=alt.Scale(domain=["support", "resistance"], range=[UP, DOWN]))))
     if patterns:
         marks = df[df["Pattern"] != ""].assign(
             y=lambda d: [low * 0.99 if PATTERNS[p] > 0 else high * 1.01
                          for p, low, high in zip(d["Pattern"], d["low"], d["high"])],
             up=lambda d: [PATTERNS[p] > 0 for p in d["Pattern"]])
-        for up, shape, color in ((True, "triangle-up", "#26a69a"), (False, "triangle-down", "#ef5350")):
+        for up, shape, color in ((True, "triangle-up", UP), (False, "triangle-down", DOWN)):
             layers.append(alt.Chart(marks[marks["up"] == up]).mark_point(shape=shape, filled=True, size=60, color=color)
                           .encode(x=x, y="y:Q", tooltip=["when:N", "Pattern:N"]))
     if cone is not None:
-        layers.append(alt.Chart(cone).mark_area(opacity=0.15, color="#4a90e2").encode(
+        layers.append(alt.Chart(cone).mark_area(opacity=0.25, color=BLUE).encode(
             x=x, y="low:Q", y2="high:Q", tooltip=[alt.Tooltip("low:Q", format="$.2f"), alt.Tooltip("high:Q", format="$.2f")]))
     if plan and plan["action"] != "wait":
         rows = [("Entry", plan["entry"])] + ([("Stop", plan["stop"]), ("Target", plan["target"])]
@@ -142,26 +143,26 @@ def price_charts(df, found_levels, lines, intraday=False, patterns=False, cone=N
                 {"y": plan["stop"], "y2": plan["entry"], "zone": "risk"},
                 {"y": plan["entry"], "y2": plan["target"], "zone": "reward"}])).mark_rect(opacity=0.12).encode(
                 y="y:Q", y2="y2:Q", color=alt.Color("zone:N", legend=None, scale=alt.Scale(
-                    domain=["risk", "reward"], range=["#ef5350", "#26a69a"]))))
+                    domain=["risk", "reward"], range=[DOWN, UP]))))
         layers.append(alt.Chart(pd.DataFrame(rows, columns=["AI plan", "price"])).mark_rule(strokeWidth=2).encode(
             y="price:Q", tooltip=["AI plan:N", alt.Tooltip("price:Q", format="$.2f")],
             color=alt.Color("AI plan:N", legend=alt.Legend(orient="top-right"), scale=alt.Scale(
-                domain=["Entry", "Stop", "Target"], range=["#4a90e2", "#ef5350", "#26a69a"]))))
+                domain=["Entry", "Stop", "Target"], range=[BLUE, DOWN, UP]))))
         layers.append(alt.Chart(pd.DataFrame([{"when": df["when"].iloc[-1], "price": plan["entry"]}])).mark_point(
             shape="triangle-up" if plan["action"] == "buy" else "triangle-down", filled=True, size=220,
-            color="#4a90e2" if plan["action"] == "buy" else "#ff9800").encode(x=x, y="price:Q"))
+            color=BLUE if plan["action"] == "buy" else "#f4b000").encode(x=x, y="price:Q"))
     candles = alt.layer(*layers).resolve_scale(color="independent").properties(height=340)
     rsi_chart = alt.layer(
-        base.mark_line(color="#9b59b6").encode(y=alt.Y("RSI:Q", title="RSI", scale=alt.Scale(domain=[0, 100]))),
-        alt.Chart(pd.DataFrame({"y": [30, 70]})).mark_rule(strokeDash=[4, 4], color="gray").encode(y=alt.Y("y:Q", title=None)),
+        base.mark_line(color="#b18cfe").encode(y=alt.Y("RSI:Q", title="RSI", scale=alt.Scale(domain=[0, 100]))),
+        alt.Chart(pd.DataFrame({"y": [30, 70]})).mark_rule(strokeDash=[4, 4], color=MUTED).encode(y=alt.Y("y:Q", title=None)),
     ).properties(height=100)
     macd_chart = alt.layer(
         base.mark_bar(size=3).encode(y=alt.Y("MACD hist:Q", title="MACD"), color=alt.condition(
-            "datum['MACD hist'] >= 0", alt.value("#26a69a88"), alt.value("#ef535088"))),
-        base.mark_line(color="#4a90e2").encode(y="MACD:Q"),
-        base.mark_line(color="#f5a623").encode(y="MACD signal:Q"),
+            "datum['MACD hist'] >= 0", alt.value(UP + "88"), alt.value(DOWN + "88"))),
+        base.mark_line(color=BLUE).encode(y="MACD:Q"),
+        base.mark_line(color="#f4b000").encode(y="MACD signal:Q"),
     ).properties(height=100)
-    volume = base.mark_bar(size=4, color="#95a5a6").encode(y=alt.Y("volume:Q", title="Volume", axis=alt.Axis(format="~s", tickCount=2))).properties(height=80)
+    volume = base.mark_bar(size=4, color=MUTED).encode(y=alt.Y("volume:Q", title="Volume", axis=alt.Axis(format="~s", tickCount=2))).properties(height=80)
     return candles, rsi_chart, macd_chart, volume
 
 

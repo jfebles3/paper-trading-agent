@@ -41,8 +41,7 @@ def main():
     log = open(ROOT / "logs" / "terminal.log", "w", encoding="utf-8")  # the server's output, for when it won't start
     server = subprocess.Popen(
         [sys.executable, "-m", "streamlit", "run", str(ROOT / "terminal.py"), "--server.headless", "true",
-         "--server.address", "127.0.0.1", "--server.port", str(port), "--browser.gatherUsageStats", "false",
-         "--client.toolbarMode", "viewer"],  # hides Streamlit's developer menu (Deploy, Rerun...)
+         "--server.address", "127.0.0.1", "--server.port", str(port)],
         cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     try:
         if wait_until_ready(url, server):
