@@ -7,17 +7,23 @@ import json
 import os
 import urllib.parse
 import urllib.request
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
+from urllib.error import HTTPError
 
 PAPER_URL = "https://paper-api.alpaca.markets"
 DATA_URL = "https://data.alpaca.markets"
+KEYS = ("ALPACA_API_KEY_ID", "ALPACA_API_SECRET_KEY")
 
 
 class AlpacaPaper:
     def __init__(self):
+        missing = [k for k in KEYS if not os.environ.get(k)]
+        if missing:
+            raise RuntimeError(f"Missing {' and '.join(missing)}. Copy .env.example to .env "
+                               "and paste your Alpaca paper trading keys into it.")
         self.headers = {
-            "APCA-API-KEY-ID": os.environ["ALPACA_API_KEY_ID"],
-            "APCA-API-SECRET-KEY": os.environ["ALPACA_API_SECRET_KEY"],
+            "APCA-API-KEY-ID": os.environ[KEYS[0]],
+            "APCA-API-SECRET-KEY": os.environ[KEYS[1]],
             "Content-Type": "application/json",
         }
 
@@ -26,8 +32,19 @@ class AlpacaPaper:
             url += "?" + urllib.parse.urlencode(params)
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(url, data=data, method=method, headers=self.headers)
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            return json.load(resp)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                raw = resp.read()
+                return json.loads(raw) if raw else None  # DELETE returns an empty body
+        except HTTPError as e:
+            try:
+                detail = json.load(e).get("message", "")
+            except ValueError:
+                detail = ""
+            hint = ""
+            if e.code == 401 or "forbidden" in detail.lower():
+                hint = " Check that .env has your Alpaca PAPER trading keys."
+            raise RuntimeError(f"Alpaca returned {e.code}: {detail or e.reason}.{hint}") from None
 
     def account(self):
         a = self._call("GET", f"{PAPER_URL}/v2/account")
@@ -40,21 +57,47 @@ class AlpacaPaper:
         return {
             p["symbol"]: {
                 "qty": float(p["qty"]),
+                "avg_entry_price": float(p["avg_entry_price"]),
+                "current_price": float(p["current_price"]),
                 "market_value": float(p["market_value"]),
                 "unrealized_pl": float(p["unrealized_pl"]),
+                "unrealized_plpc": float(p["unrealized_plpc"]),
             }
             for p in self._call("GET", f"{PAPER_URL}/v2/positions")
         }
 
-    def bars(self, symbol, days):
+    def open_orders(self):
+        """Orders sent but not filled yet. qty is what's left to fill."""
+        return [{
+            "id": o["id"], "symbol": o["symbol"], "side": o["side"], "type": o["type"],
+            "qty": float(o["qty"] or 0) - float(o.get("filled_qty") or 0),
+            "limit_price": float(o["limit_price"]) if o.get("limit_price") else None,
+            "stop_price": float(o["stop_price"]) if o.get("stop_price") else None,
+            "status": o["status"], "submitted_at": o["submitted_at"],
+        } for o in self._call("GET", f"{PAPER_URL}/v2/orders", {"status": "open", "limit": 500})]
+
+    def cancel_order(self, order_id):
+        self._call("DELETE", f"{PAPER_URL}/v2/orders/{urllib.parse.quote(order_id)}")
+
+    def portfolio_history(self, period="3M"):
+        """Daily account equity, oldest first."""
+        h = self._call("GET", f"{PAPER_URL}/v2/account/portfolio/history", {"period": period, "timeframe": "1D"})
+        return [{"date": datetime.fromtimestamp(t, timezone.utc).date().isoformat(), "equity": e}
+                for t, e in zip(h["timestamp"], h["equity"]) if e]
+
+    BARS_PER_DAY = {"1Day": 1, "15Min": 26, "5Min": 78}  # in regular trading hours
+
+    def bars(self, symbol, count, timeframe="1Day"):
+        """The last `count` bars, oldest first. Daily bars have a date; intraday bars a UTC timestamp."""
         # Ask for twice as many calendar days as trading days to cover weekends and holidays.
-        start = (date.today() - timedelta(days=days * 2 + 5)).isoformat()
+        days = count // self.BARS_PER_DAY[timeframe] * 2 + 5
         resp = self._call("GET", f"{DATA_URL}/v2/stocks/{symbol}/bars", {
-            "timeframe": "1Day", "start": start, "limit": days, "sort": "desc", "feed": "iex",
+            "timeframe": timeframe, "start": (date.today() - timedelta(days=days)).isoformat(),
+            "limit": count, "sort": "desc", "feed": "iex",
         })
         bars = resp.get("bars") or []
-        return [{"date": b["t"][:10], "open": b["o"], "high": b["h"], "low": b["l"],
-                 "close": b["c"], "volume": b["v"]} for b in reversed(bars)]
+        return [{"date": b["t"][:10] if timeframe == "1Day" else b["t"], "open": b["o"], "high": b["h"],
+                 "low": b["l"], "close": b["c"], "volume": b["v"]} for b in reversed(bars)]
 
     def latest_price(self, symbol):
         resp = self._call("GET", f"{DATA_URL}/v2/stocks/{symbol}/trades/latest", {"feed": "iex"})
@@ -65,9 +108,16 @@ class AlpacaPaper:
         return [{"time": n["created_at"], "source": n["source"], "headline": n["headline"],
                  "summary": n.get("summary", "")} for n in resp.get("news", [])]
 
-    def submit_order(self, symbol, side, qty):
-        o = self._call("POST", f"{PAPER_URL}/v2/orders", body={
-            "symbol": symbol, "qty": str(qty), "side": side,
-            "type": "market", "time_in_force": "day",
-        })
+    def submit_order(self, symbol, side, qty, order_type="market", limit_price=None, stop_loss=None, take_profit=None):
+        """Stop-loss and take-profit make it a bracket order (both) or a one-triggers-other order (one)."""
+        body = {"symbol": symbol, "qty": str(qty), "side": side, "type": order_type, "time_in_force": "day"}
+        if order_type == "limit":
+            body["limit_price"] = f"{limit_price:.2f}"  # Alpaca rejects sub-penny prices
+        if stop_loss or take_profit:
+            body["order_class"] = "bracket" if stop_loss and take_profit else "oto"
+            if stop_loss:
+                body["stop_loss"] = {"stop_price": f"{stop_loss:.2f}"}
+            if take_profit:
+                body["take_profit"] = {"limit_price": f"{take_profit:.2f}"}
+        o = self._call("POST", f"{PAPER_URL}/v2/orders", body=body)
         return {"order_id": o["id"], "broker_status": o["status"]}
