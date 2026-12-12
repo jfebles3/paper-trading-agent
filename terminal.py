@@ -227,6 +227,9 @@ def your_call(key, symbol, bars, bar, chart_name, timeframe, price, held, max_ga
             st.caption(f"Made {ago} {bar}{'s' if ago > 1 else ''} ago; the chart has moved since.")
         st.text(idea["answer"])
         st.caption(f"Your original reason · {idea['why']}")
+        coach_panel(f"critique:{key}:{idea['at']}", "Critique my reasoning",
+                    lambda: coach.critique_prompt(symbol, coach.chart_facts(bars, bar), chart_name,
+                                                  idea["mine"], idea["why"], idea))
         if idea["action"] != "wait" and st.button("Fill the order ticket", help="Copies this plan into the ticket. "
                                                   "Nothing is sent until you write your reason and press Place order."):
             try:
@@ -561,7 +564,10 @@ with positions_tab:
 # --- journal -----------------------------------------------------------------
 with journal_tab:
     if st.button("Sync paper fills", help="Read broker states for outstanding tracked orders. Never resends orders."):
-        problems = execution.sync(broker, agent.LOG_PATH)
+        try:
+            problems = execution.sync(broker, agent.LOG_PATH)
+        except sqlite3.Error as err:  # e.g. an order is being placed at the same moment
+            problems = [f"journal busy ({err}). Try again in a moment."]
         if problems:
             st.warning("Unresolved requests. Verify these with Alpaca before retrying. " + " | ".join(problems))
         else:

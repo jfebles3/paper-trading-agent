@@ -337,6 +337,17 @@ def suggest_prompt(symbol, facts, chart, held, max_gap):
             "Name the indicators that drove the idea and what would prove it wrong, explaining any term in a few words. Say it's an idea to check, not a sure thing.")
 
 
+def critique_prompt(symbol, facts, chart, my_call, my_reason, idea):
+    """Asked only after the blind suggestion, so my call can't steer the AI's own read."""
+    return (f"Before seeing your read of {symbol} on the {chart} chart, I made my own call: {my_call}, because "
+            f"{fence(my_reason)}\n\nChart facts:\n{facts}\n\nYour independent read was: {idea['action']} "
+            f"({idea['confidence']} confidence).\n\n"
+            "Critique my reasoning, not just my conclusion: is each thing I said true according to the chart facts? "
+            "Quote any claim that is wrong and give the correct number. What did I miss or overweight? "
+            "If I reached a sensible call for a bad reason, say so. Keep it under 120 words and end with one "
+            "thing to check next time.")
+
+
 def check_trade_prompt(order_text, reason, facts):
     return (f"I'm about to place this paper trade. Check my plan before I send it.\n\nOrder:\n{order_text}\n\n"
             f"My reason: {fence(reason)}\n\nChart facts:\n{facts}\n\n"

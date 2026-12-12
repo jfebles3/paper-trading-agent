@@ -47,6 +47,19 @@ class Safety(unittest.TestCase):
         execution.sync(self.b, self.path)
         self.b.lookup.assert_called_once()
 
+    def test_order_alpaca_never_received_clears_after_a_wait(self):
+        self.b.submit_order = mock.Mock(side_effect=TimeoutError())
+        self.assertEqual(self.session().propose_order(order())["status"], "unknown")
+        self.b.lookup = mock.Mock(side_effect=broker.NotFound("Alpaca returned 404"))
+        self.assertIn("not at Alpaca yet", execution.sync(self.b, self.path)[0])  # could still be in flight
+        self.assertEqual(self.session().propose_order(order())["status"], "blocked")
+        with mock.patch.object(execution, "NOT_SENT_AFTER", 0):
+            self.assertEqual(execution.sync(self.b, self.path), [])
+        self.b.submit_order = mock.Mock(return_value={"order_id": "9", "broker_status": "new"})
+        self.assertEqual(self.session().propose_order(order())["status"], "submitted")
+        statuses = [e["status"] for e in execution.journal(self.path, "order")[0]]
+        self.assertIn("not_sent", statuses)
+
     def test_unknown_receipt_and_restart(self):
         self.b.submit_order = mock.Mock(return_value={})
         self.assertEqual(self.session().propose_order(order())["status"], "unknown")

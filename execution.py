@@ -10,9 +10,10 @@ from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 
 import guardrails
-from broker import Rejected
+from broker import NotFound, Rejected
 
-FINAL = {"filled", "canceled", "rejected", "expired", "replaced"}
+FINAL = {"filled", "canceled", "rejected", "expired", "replaced", "not_found"}
+NOT_SENT_AFTER = 120  # seconds; a request still in flight could appear at Alpaca shortly after a timeout
 UNCERTAIN = "Check the broker and sync the journal before another submission. Do not resend."
 
 
@@ -81,6 +82,17 @@ def sync(broker, path):
                 current = json.loads(db.execute("SELECT data FROM orders WHERE id=?", (cid,)).fetchone()[0])
                 if current == event:
                     save(db, {**event, **state, "status": "submitted", "why": "", "synced_at": stamp()})
+        except NotFound:
+            age = (datetime.now(timezone.utc) - datetime.fromisoformat(event["time"])).total_seconds()
+            if event.get("status") != "unknown" or age < NOT_SENT_AFTER:
+                errors.append(f"{cid}: not at Alpaca yet. Sync again in a couple of minutes.")
+                continue
+            # Alpaca never received it, so it can't fill: clear the lock instead of blocking every future order.
+            with ledger(path) as db:
+                current = json.loads(db.execute("SELECT data FROM orders WHERE id=?", (cid,)).fetchone()[0])
+                if current == event:
+                    save(db, {**event, "status": "not_sent", "broker_status": "not_found", "synced_at": stamp(),
+                              "why": "Alpaca has no order with this ID, so it was never placed."})
         except (OSError, RuntimeError, ValueError, KeyError) as err:
             errors.append(f"{cid}: {err}")
     return errors
