@@ -4,16 +4,31 @@ Learn to trade stocks with **fake money**. You get real market charts, plain-Eng
 
 It opens in its own window on your Windows PC, like any other app.
 
-## Get started on Windows
+## Start here (Windows, no coding needed)
 
-1. Extract the project into a folder. Install Python 3.11 or later from [python.org](https://www.python.org/downloads/) with Python on PATH.
-2. Double-click **start.bat**. The first launch needs internet access to install packages.
-3. Select **Open strategy lab** in the sidebar. Compare daily, 5-minute and 15-minute simulations without any keys. Read [the audit](AUDIT.md) before interpreting returns. You can also run a new local CSV.
-4. To practice with a broker, connect **Alpaca paper** keys on the welcome screen. Keep the terminal local. It stores keys in the untracked .env file and activity under logs. The lab starts at $5,000. Broker orders use the account's actual paper equity. Set the desired practice balance at Alpaca separately.
-5. In **Trade**, choose a symbol and timeframe, then record a call and a reason. Review the strongest case against your idea. Check the position size and potential loss, including a gap beyond any stop. Filling the ticket leaves it for your review. Only **Place order** submits a manual trade.
-6. Under **Journal**, select **Sync paper fills** to check what actually filled. A submission is only a request. After an uncertain response, check the client ID at Alpaca and sync before doing anything else. If the request stays unresolved, contact the broker. Keep the local ledger and avoid resending.
+It takes about 15 minutes the first time.
 
-## Choose how to get a second opinion
+1. **Download it.** At the top of this page, click the green **Code** button, then **Download ZIP**. Open the ZIP and drag the `paper-trading-agent-main` folder to your **Documents** folder.
+2. **Install Python** (free) from [python.org/downloads](https://www.python.org/downloads/). On the installer's first screen, tick **Add python.exe to PATH**, then click **Install Now**.
+3. **Start the terminal.** In the folder, double-click **`start.bat`**. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. The first start installs what it needs (a minute or two), then the terminal opens in its own window and a **Paper Trading Terminal** shortcut appears on your desktop.
+4. **Connect a paper account.** The terminal walks you through it: make a free account at [Alpaca](https://app.alpaca.markets/signup) (no bank details or deposit for paper trading), generate API keys, and paste them in. You get $100,000 of fake money. Your keys stay on your PC.
+5. **Optional: turn on the AI coach.** It needs a Claude Pro or Max plan and the free Claude Code program. The terminal shows the steps under **Setup** in the sidebar. Everything else works without it.
+
+After that, just double-click the desktop shortcut. Close the window to stop it.
+
+Don't want to connect an account yet? Click **Open strategy lab** in the sidebar of the welcome screen to see how simple strategies would have done with $5,000 in the past.
+
+### Your first session
+
+1. Pick a stock on the **Trade** tab and read the score box above the chart. Open **What do these lines mean?** under the chart.
+2. Make **your call**: buy, sell or wait, and write why in one line.
+3. Press **Compare with the AI**. The AI makes its own call without seeing yours, then **Critique my reasoning** checks whether what you wrote is true on the chart.
+4. If you want to try it, **Fill the order ticket**, check the numbers, and place a small trade with a stop-loss. Nothing is sent until you press **Place order**.
+5. Look at the **Journal** tab over the next days. Press **Sync paper fills** to see what actually filled.
+
+If an order ever shows as "unknown" (for example your internet dropped while sending), don't send it again. Wait two minutes and press **Sync paper fills**: the terminal asks Alpaca what happened and unblocks trading on its own.
+
+## Other AI options (advanced)
 
 - **Any chat**. In Trade, expand **Use any chat**, copy the prompt to a provider you trust and paste the JSON reply. This shares chart facts and shares held. The program validates prices and sizing separately.
 - **Claude Code**. Without AI_BASE_URL the coach invokes the installed Claude CLI. Authenticate once with `claude auth login`. Choose the model and hourly call cap in config.toml.

@@ -130,6 +130,11 @@ class TerminalTests(unittest.TestCase):
                             for m in at.markdown))
         call = json.loads(self.log.read_text().splitlines()[0])
         self.assertEqual((call["type"], call["mine"], call["ai"], call["entry"]), ("call", "wait", "buy", 199.5))
+        with mock.patch("coach.ask", return_value="RSI is 55 and rising, not flat.") as ask:
+            next(b for b in at.button if b.label == "Critique my reasoning").click().run()
+        self.assertIn("<learner_text>RSI is flat</learner_text>", ask.call_args.args[0])  # your reason only goes here
+        self.assertIn("independent read was: buy", ask.call_args.args[0])
+        self.assertTrue(any("not flat" in t.value for t in at.text))
         next(b for b in at.button if b.label == "Fill the order ticket").click().run()
         number = {n.label: n.value for n in at.number_input}
         self.assertEqual((number["Limit price ($)"], number["Stop price ($)"], number["Take-profit price ($)"]),

@@ -20,6 +20,10 @@ class Rejected(RuntimeError):
     """A definitive, non-transient client error from the paper service."""
 
 
+class NotFound(RuntimeError):
+    """The paper service has no such record (HTTP 404)."""
+
+
 def order_state(o):
     return {"order_id": o["id"], "broker_status": o["status"],
             "filled_qty": float(o.get("filled_qty") or 0),
@@ -56,7 +60,7 @@ class AlpacaPaper:
             hint = ""
             if e.code == 401 or "forbidden" in detail.lower():
                 hint = " Check that .env has your Alpaca PAPER trading keys."
-            error = Rejected if e.code in (400, 401, 403, 422) else RuntimeError
+            error = Rejected if e.code in (400, 401, 403, 422) else NotFound if e.code == 404 else RuntimeError
             raise error(f"Alpaca returned {e.code}: {detail or e.reason}.{hint}") from None
 
     def account(self):
