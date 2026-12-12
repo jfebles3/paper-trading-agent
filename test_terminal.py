@@ -67,9 +67,9 @@ class TerminalTests(unittest.TestCase):
             at = self.app()
             next(b for b in at.button if b.label == "Explain this chart").click().run()
             self.assertIn("AAPL daily chart", ask.call_args.args[0])
-            self.assertIn("Price is above both averages.", [m.value for m in at.markdown])
+            self.assertIn("Price is above both averages.", [m.value for m in at.text])
             at.text_area[0].input("still there?").run()  # any other click reruns the page
-            self.assertIn("Price is above both averages.", [m.value for m in at.markdown])
+            self.assertIn("Price is above both averages.", [m.value for m in at.text])
 
     def test_coach_error_is_shown_not_crashing(self):
         with mock.patch("coach.ask", side_effect=coach.CoachError("Log in once")):
@@ -124,7 +124,8 @@ class TerminalTests(unittest.TestCase):
         self.assertFalse(at.exception, at.exception)
         prompt = suggest.call_args.args[0]
         self.assertIn("swing trader", prompt)
-        self.assertIn("My own call, made before seeing yours: wait, because <learner_text>RSI is flat", prompt)
+        self.assertNotIn("RSI is flat", prompt)
+        self.assertNotIn("My own call", prompt)
         self.assertTrue(any("You: **:gray[WAIT]** · AI: **:green[BUY]**" in m.value and "1 : 2.3" in m.value
                             for m in at.markdown))
         call = json.loads(self.log.read_text().splitlines()[0])
@@ -152,7 +153,35 @@ class TerminalTests(unittest.TestCase):
             at = self.app()
             next(b for b in at.button if b.label == "Review this trade").click().run()
         self.assertIn("My reason at the time: <learner_text>uptrend</learner_text>", ask.call_args.args[0])
-        self.assertIn("Days since: 6.", ask.call_args.args[0])
+        self.assertIn("Days since: 5.", ask.call_args.args[0])
+
+    def test_lab_without_broker(self):
+        with mock.patch("broker.AlpacaPaper", side_effect=RuntimeError("offline")):
+            at = self.app()
+            next(b for b in at.button if b.label == "Open strategy lab").click().run()
+            self.assertFalse(at.exception, at.exception)
+            self.assertEqual(at.title[0].value, "Strategy lab")
+            self.assertEqual(at.metric[2].value, "16")
+            for value in ("5 minutes", "15 minutes"):
+                at.radio[0].set_value(value).run()
+                self.assertFalse(at.exception, at.exception)
+            self.assertEqual(at.metric[2].value, "32")
+            at.button[0].click().run()
+            self.assertIn("Welcome", at.title[0].value)
+
+    def test_manual_model_has_no_side_effects(self):
+        at = self.app()
+        next(r for r in at.radio if r.label == "Your call").set_value("wait").run()
+        next(t for t in at.text_input if t.label == "Why?").input("No clear trend").run()
+        idea = dict(on_topic=True, confidence="low", answer="Hold", action="wait",
+                    entry=None, stop=None, target=None)
+        next(t for t in at.text_input if t.label == "Paste the JSON reply").input(json.dumps(idea)).run()
+        with mock.patch("coach.suggest") as suggest:
+            next(b for b in at.button if b.label == "Check pasted idea").click().run()
+            suggest.assert_not_called()
+        self.assertFalse(at.exception, at.exception)
+        self.assertFalse(self.broker.submitted)
+        self.assertEqual(json.loads(self.log.read_text())["provider"], "pasted")
 
     def test_missing_keys_shows_setup(self):
         mock.patch.stopall()  # use the real broker class, with no keys set

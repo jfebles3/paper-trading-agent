@@ -1,0 +1,2200 @@
+{
+  "plan": {
+    "fast": 50,
+    "slow": 200,
+    "breakout": 55,
+    "exit_days": 20,
+    "bps": 5,
+    "delay": 1,
+    "starting_cash": 5000,
+    "cap": 0.1,
+    "max_orders": 3,
+    "loss_limit": 0.02
+  },
+  "universe": [
+    "AAPL",
+    "AMZN",
+    "GOOGL",
+    "META",
+    "MSFT",
+    "NVDA",
+    "QQQ",
+    "SPY"
+  ],
+  "daily": [
+    {
+      "period": "Early",
+      "rule": "Crossover",
+      "return_pct": 345.26292020801543,
+      "annual_pct": 20.536146481613414,
+      "drawdown_pct": -20.40069743247702,
+      "sharpe": 1.2592488667307014,
+      "completed": 14,
+      "open": 4,
+      "win_pct": 64.28571428571429,
+      "profit_factor": 19.9331771903021,
+      "cost": 14.181879888534546,
+      "blocked": 10,
+      "exposure_pct": 44.93591007399625,
+      "stress_pct": -19.557954902665973,
+      "tail_mean_pct": -22.965886636389342,
+      "spy_cash_pct": 80.17212674620613
+    },
+    {
+      "period": "Early",
+      "rule": "Relative strength",
+      "return_pct": 311.3002752721787,
+      "annual_pct": 19.346029250210208,
+      "drawdown_pct": -20.018260326130243,
+      "sharpe": 1.273810310085637,
+      "completed": 10,
+      "open": 4,
+      "win_pct": 80.0,
+      "profit_factor": 34.31074655234284,
+      "cost": 11.289239900588989,
+      "blocked": 8,
+      "exposure_pct": 40.250728045122436,
+      "stress_pct": -17.99905902996758,
+      "tail_mean_pct": -21.364243419678576,
+      "spy_cash_pct": 71.81308813255878
+    },
+    {
+      "period": "Early",
+      "rule": "Breakout",
+      "return_pct": 57.400122217192774,
+      "annual_pct": 5.837081210778083,
+      "drawdown_pct": -8.8580069089082,
+      "sharpe": 0.9230773966987014,
+      "completed": 125,
+      "open": 1,
+      "win_pct": 58.4,
+      "profit_factor": 3.2013861394849026,
+      "cost": 65.3742949860096,
+      "blocked": 509,
+      "exposure_pct": 26.157971915406712,
+      "stress_pct": -10.035281821898401,
+      "tail_mean_pct": -11.925790255776786,
+      "spy_cash_pct": 46.66958422278111
+    },
+    {
+      "period": "Early",
+      "rule": "SPY hold",
+      "return_pct": 178.4143830940247,
+      "annual_pct": 13.661673151629582,
+      "drawdown_pct": -31.011312200105777,
+      "sharpe": 0.8950593609085259
+    },
+    {
+      "period": "Early",
+      "rule": "Equal initial basket",
+      "return_pct": 1418.3797242525275,
+      "annual_pct": 40.52248980216153,
+      "drawdown_pct": -40.463089986760046,
+      "sharpe": 1.382925893041449
+    },
+    {
+      "period": "Later",
+      "rule": "Crossover",
+      "return_pct": 76.98710752502447,
+      "annual_pct": 12.386807265042087,
+      "drawdown_pct": -18.235838163379924,
+      "sharpe": 0.9059693642206762,
+      "completed": 16,
+      "open": 5,
+      "win_pct": 50.0,
+      "profit_factor": 9.753253369987442,
+      "cost": 12.64372994995117,
+      "blocked": 0,
+      "exposure_pct": 44.26941388596749,
+      "stress_pct": -20.104633778835225,
+      "tail_mean_pct": -24.04586267254933,
+      "spy_cash_pct": 25.611790074640915
+    },
+    {
+      "period": "Later",
+      "rule": "Relative strength",
+      "return_pct": 70.75905870803835,
+      "annual_pct": 11.566302541498462,
+      "drawdown_pct": -18.217374386057205,
+      "sharpe": 0.8641396920430914,
+      "completed": 14,
+      "open": 4,
+      "win_pct": 57.14285714285714,
+      "profit_factor": 10.90446009868316,
+      "cost": 10.796179954528808,
+      "blocked": 0,
+      "exposure_pct": 40.9793545815535,
+      "stress_pct": -20.152234190379296,
+      "tail_mean_pct": -24.30161265217872,
+      "spy_cash_pct": 23.708347023535126
+    },
+    {
+      "period": "Later",
+      "rule": "Breakout",
+      "return_pct": 29.511403828697304,
+      "annual_pct": 5.431914585725894,
+      "drawdown_pct": -7.625684363594621,
+      "sharpe": 0.7884192925495223,
+      "completed": 85,
+      "open": 2,
+      "win_pct": 45.88235294117647,
+      "profit_factor": 2.0227237353199667,
+      "cost": 40.172805055618284,
+      "blocked": 34,
+      "exposure_pct": 23.12358589524375,
+      "stress_pct": -10.078953948202543,
+      "tail_mean_pct": -11.763314787741022,
+      "spy_cash_pct": 13.378004715568137
+    },
+    {
+      "period": "Later",
+      "rule": "SPY hold",
+      "return_pct": 57.85436902465821,
+      "annual_pct": 9.787396848341379,
+      "drawdown_pct": -23.26766617937078,
+      "sharpe": 0.6521807477813616
+    },
+    {
+      "period": "Later",
+      "rule": "Equal initial basket",
+      "return_pct": 87.96226145362853,
+      "annual_pct": 13.778422479604458,
+      "drawdown_pct": -27.468618889520535,
+      "sharpe": 0.7084340057996843
+    }
+  ],
+  "intraday": [
+    {
+      "bars": 5,
+      "test": "Base",
+      "return_pct": -0.013415520782400492,
+      "drawdown_pct": -0.3743877527479067,
+      "completed": 44,
+      "zero_bars": 39,
+      "flagged": 0,
+      "spy_pct": -7.119951771239796
+    },
+    {
+      "bars": 5,
+      "test": "Cost 20 bp",
+      "return_pct": -0.9277700146484547,
+      "drawdown_pct": -1.0691342456054964,
+      "completed": 44,
+      "zero_bars": 39,
+      "flagged": 0,
+      "spy_pct": -17.673247812500016
+    },
+    {
+      "bars": 5,
+      "test": "Extra bar",
+      "return_pct": -0.12523233886706508,
+      "drawdown_pct": -0.3388892851516889,
+      "completed": 41,
+      "zero_bars": 39,
+      "flagged": 2,
+      "spy_pct": -7.119951771239796
+    },
+    {
+      "bars": 15,
+      "test": "Base",
+      "return_pct": -0.28151640686026047,
+      "drawdown_pct": -0.45226147613202095,
+      "completed": 32,
+      "zero_bars": 39,
+      "flagged": 0,
+      "spy_pct": -7.119951771239796
+    },
+    {
+      "bars": 15,
+      "test": "Cost 20 bp",
+      "return_pct": -0.914553176269528,
+      "drawdown_pct": -1.0255525408935706,
+      "completed": 32,
+      "zero_bars": 39,
+      "flagged": 0,
+      "spy_pct": -17.673247812500016
+    },
+    {
+      "bars": 15,
+      "test": "Extra bar",
+      "return_pct": -0.3007056022643506,
+      "drawdown_pct": -0.3364502964782301,
+      "completed": 23,
+      "zero_bars": 39,
+      "flagged": 0,
+      "spy_pct": -7.119951771239796
+    }
+  ],
+  "stress": [
+    {
+      "rule": "Crossover",
+      "test": "Without NVDA",
+      "return_pct": 39.333868969421395,
+      "annual_pct": 7.020294684526096,
+      "drawdown_pct": -16.338056049465333,
+      "sharpe": 0.7799993676986297,
+      "completed": 13,
+      "open": 4,
+      "win_pct": 53.84615384615385,
+      "profit_factor": 9.23995604093205,
+      "cost": 7.60056495666504,
+      "blocked": 2,
+      "exposure_pct": 34.383650513598134,
+      "stress_pct": -14.424594816339741,
+      "tail_mean_pct": -17.406726122441874
+    },
+    {
+      "rule": "Crossover",
+      "test": "5% cap",
+      "return_pct": 34.68665941806801,
+      "annual_pct": 6.280295999979546,
+      "drawdown_pct": -10.481608295622614,
+      "sharpe": 0.869550269249731,
+      "completed": 10,
+      "open": 2,
+      "win_pct": 60.0,
+      "profit_factor": 25.393017633902154,
+      "cost": 3.142050001144409,
+      "blocked": 9,
+      "exposure_pct": 18.67867085913083,
+      "stress_pct": -11.283328288669544,
+      "tail_mean_pct": -13.410753223038325
+    },
+    {
+      "rule": "Crossover",
+      "test": "Cost 20 bp",
+      "return_pct": 76.22848372802741,
+      "annual_pct": 12.288103970723508,
+      "drawdown_pct": -18.335103102689544,
+      "sharpe": 0.8985755919943172,
+      "completed": 16,
+      "open": 5,
+      "win_pct": 50.0,
+      "profit_factor": 9.334142050618972,
+      "cost": 50.57491979980468,
+      "blocked": 0,
+      "exposure_pct": 44.34919725379381,
+      "stress_pct": -20.14517675522238,
+      "tail_mean_pct": -24.134560623318336
+    },
+    {
+      "rule": "Crossover",
+      "test": "One more day",
+      "return_pct": 79.87929353767402,
+      "annual_pct": 12.760044860897013,
+      "drawdown_pct": -17.885277977288705,
+      "sharpe": 0.9279037843129463,
+      "completed": 15,
+      "open": 6,
+      "win_pct": 66.66666666666666,
+      "profit_factor": 10.988831118288147,
+      "cost": 12.33413482284546,
+      "blocked": 0,
+      "exposure_pct": 44.097251098207416,
+      "stress_pct": -20.02847929105071,
+      "tail_mean_pct": -23.812481200908582
+    },
+    {
+      "rule": "Crossover",
+      "test": "Shorter",
+      "return_pct": 94.43232972820282,
+      "annual_pct": 14.568777763886164,
+      "drawdown_pct": -17.169430111696016,
+      "sharpe": 0.9654848463053292,
+      "completed": 20,
+      "open": 5,
+      "win_pct": 55.00000000000001,
+      "profit_factor": 6.639654527527898,
+      "cost": 17.082470102310182,
+      "blocked": 1,
+      "exposure_pct": 43.18593362506571,
+      "stress_pct": -21.34006104900804,
+      "tail_mean_pct": -24.904264046040062
+    },
+    {
+      "rule": "Crossover",
+      "test": "Longer",
+      "return_pct": 76.30742294242864,
+      "annual_pct": 12.298390359118393,
+      "drawdown_pct": -19.23200363773826,
+      "sharpe": 0.8847876734248997,
+      "completed": 11,
+      "open": 6,
+      "win_pct": 72.72727272727273,
+      "profit_factor": 18.814742979317042,
+      "cost": 9.180829990386963,
+      "blocked": 0,
+      "exposure_pct": 44.8384495599568,
+      "stress_pct": -20.995786229306415,
+      "tail_mean_pct": -24.679022873310938
+    },
+    {
+      "rule": "Relative strength",
+      "test": "Without NVDA",
+      "return_pct": 35.14848776702881,
+      "annual_pct": 6.354736130663063,
+      "drawdown_pct": -16.32694837513302,
+      "sharpe": 0.7270743906727934,
+      "completed": 11,
+      "open": 3,
+      "win_pct": 63.63636363636363,
+      "profit_factor": 10.663865171244165,
+      "cost": 6.509629959106444,
+      "blocked": 2,
+      "exposure_pct": 31.477300047337376,
+      "stress_pct": -14.387474214087112,
+      "tail_mean_pct": -17.30787856341068
+    },
+    {
+      "rule": "Relative strength",
+      "test": "5% cap",
+      "return_pct": 32.543945830268896,
+      "annual_pct": 5.932241128234073,
+      "drawdown_pct": -10.481608295622614,
+      "sharpe": 0.8304932740048475,
+      "completed": 9,
+      "open": 1,
+      "win_pct": 66.66666666666666,
+      "profit_factor": 30.330292614449625,
+      "cost": 2.8077300014495847,
+      "blocked": 8,
+      "exposure_pct": 17.183689554374883,
+      "stress_pct": -11.216055116278971,
+      "tail_mean_pct": -13.57641898510377
+    },
+    {
+      "rule": "Relative strength",
+      "test": "Cost 20 bp",
+      "return_pct": 70.11128791076662,
+      "annual_pct": 11.479603013674078,
+      "drawdown_pct": -18.31181484504121,
+      "sharpe": 0.8575913616890463,
+      "completed": 14,
+      "open": 4,
+      "win_pct": 57.14285714285714,
+      "profit_factor": 10.512583210170952,
+      "cost": 43.184719818115234,
+      "blocked": 0,
+      "exposure_pct": 41.0404216580529,
+      "stress_pct": -20.242353555319255,
+      "tail_mean_pct": -24.38044492381748
+    },
+    {
+      "rule": "Relative strength",
+      "test": "One more day",
+      "return_pct": 73.40629713630675,
+      "annual_pct": 11.91792031179304,
+      "drawdown_pct": -17.905929434244804,
+      "sharpe": 0.8842817795534827,
+      "completed": 13,
+      "open": 5,
+      "win_pct": 69.23076923076923,
+      "profit_factor": 12.159664732551102,
+      "cost": 10.48400982284546,
+      "blocked": 0,
+      "exposure_pct": 40.87790138290781,
+      "stress_pct": -20.0107978259391,
+      "tail_mean_pct": -24.1109620156618
+    },
+    {
+      "rule": "Relative strength",
+      "test": "Shorter",
+      "return_pct": 33.13362761390688,
+      "annual_pct": 6.0284707328776,
+      "drawdown_pct": -10.904284702102174,
+      "sharpe": 0.7968163524167728,
+      "completed": 13,
+      "open": 4,
+      "win_pct": 61.53846153846154,
+      "profit_factor": 5.248956372192426,
+      "cost": 7.683705059051514,
+      "blocked": 2,
+      "exposure_pct": 28.569872641705118,
+      "stress_pct": -11.3395449109018,
+      "tail_mean_pct": -13.071096136049771
+    },
+    {
+      "rule": "Relative strength",
+      "test": "Longer",
+      "return_pct": 77.2432084505463,
+      "annual_pct": 12.420052153901517,
+      "drawdown_pct": -19.23200363773826,
+      "sharpe": 0.9024443093772435,
+      "completed": 10,
+      "open": 5,
+      "win_pct": 80.0,
+      "profit_factor": 23.852950825525134,
+      "cost": 8.291589984893799,
+      "blocked": 0,
+      "exposure_pct": 43.47725738047495,
+      "stress_pct": -20.78705928759046,
+      "tail_mean_pct": -24.366753457854347
+    },
+    {
+      "rule": "Breakout",
+      "test": "Without NVDA",
+      "return_pct": 20.439706378708046,
+      "annual_pct": 3.8774003929660683,
+      "drawdown_pct": -5.895253346926987,
+      "sharpe": 0.7231835594722361,
+      "completed": 67,
+      "open": 2,
+      "win_pct": 46.26865671641791,
+      "profit_factor": 2.0630195797792505,
+      "cost": 30.23768503189087,
+      "blocked": 67,
+      "exposure_pct": 18.90792685725505,
+      "stress_pct": -8.47267767830342,
+      "tail_mean_pct": -10.027592069142491
+    },
+    {
+      "rule": "Breakout",
+      "test": "5% cap",
+      "return_pct": 6.943576321010658,
+      "annual_pct": 1.382608718638223,
+      "drawdown_pct": -2.121347587673439,
+      "sharpe": 0.6613883513381837,
+      "completed": 44,
+      "open": 0,
+      "win_pct": 43.18181818181818,
+      "profit_factor": 2.099023966673673,
+      "cost": 8.661169987678528,
+      "blocked": 498,
+      "exposure_pct": 6.104887223120479,
+      "stress_pct": -3.167541843161792,
+      "tail_mean_pct": -3.7490780194044504
+    },
+    {
+      "rule": "Breakout",
+      "test": "Cost 20 bp",
+      "return_pct": 25.407143264617993,
+      "annual_pct": 4.739711760216347,
+      "drawdown_pct": -7.936610048281334,
+      "sharpe": 0.7015412105741878,
+      "completed": 83,
+      "open": 2,
+      "win_pct": 43.373493975903614,
+      "profit_factor": 1.8548029714143757,
+      "cost": 154.2258601150513,
+      "blocked": 73,
+      "exposure_pct": 22.52181726432532,
+      "stress_pct": -10.394358014541822,
+      "tail_mean_pct": -12.067840486520609
+    },
+    {
+      "rule": "Breakout",
+      "test": "One more day",
+      "return_pct": 33.1967113469696,
+      "annual_pct": 6.0387452192208535,
+      "drawdown_pct": -7.371269333705543,
+      "sharpe": 0.8760492919046364,
+      "completed": 86,
+      "open": 2,
+      "win_pct": 45.348837209302324,
+      "profit_factor": 2.2096619691580472,
+      "cost": 40.97729501724243,
+      "blocked": 32,
+      "exposure_pct": 22.955097459029396,
+      "stress_pct": -10.004153392252599,
+      "tail_mean_pct": -11.664230350673034
+    },
+    {
+      "rule": "Breakout",
+      "test": "Shorter",
+      "return_pct": 28.25757653537757,
+      "annual_pct": 5.222324669583589,
+      "drawdown_pct": -7.812552305229492,
+      "sharpe": 0.7656799285725038,
+      "completed": 95,
+      "open": 2,
+      "win_pct": 43.15789473684211,
+      "profit_factor": 1.9254613020554452,
+      "cost": 44.47411005973816,
+      "blocked": 55,
+      "exposure_pct": 22.865871875124192,
+      "stress_pct": -10.146210807066952,
+      "tail_mean_pct": -11.781013661129716
+    },
+    {
+      "rule": "Breakout",
+      "test": "Longer",
+      "return_pct": 32.143762698249944,
+      "annual_pct": 5.866741471444925,
+      "drawdown_pct": -7.869087450741274,
+      "sharpe": 0.8439841644876943,
+      "completed": 76,
+      "open": 2,
+      "win_pct": 48.68421052631579,
+      "profit_factor": 2.269032397090727,
+      "cost": 36.625015081405635,
+      "blocked": 30,
+      "exposure_pct": 23.222065592408352,
+      "stress_pct": -10.10822555244611,
+      "tail_mean_pct": -11.901606893155861
+    }
+  ],
+  "years": [
+    {
+      "year": "2014",
+      "Crossover": 0.0,
+      "Relative strength": 0.0,
+      "Breakout": -0.13084919956211083,
+      "SPY hold": 13.664164082794205,
+      "Equal initial basket": 19.393701424768707
+    },
+    {
+      "year": "2015",
+      "Crossover": 11.694305957374596,
+      "Relative strength": 12.197359713325495,
+      "Breakout": 6.408505562050237,
+      "SPY hold": 1.2048133198533817,
+      "Equal initial basket": 25.955909069716874
+    },
+    {
+      "year": "2016",
+      "Crossover": 28.054772815968086,
+      "Relative strength": 27.358179049831488,
+      "Breakout": 8.125174233816557,
+      "SPY hold": 11.35969090893887,
+      "Equal initial basket": 50.320731823519196
+    },
+    {
+      "year": "2017",
+      "Crossover": 40.04938402492264,
+      "Relative strength": 37.38795623416473,
+      "Breakout": 8.0716681129948,
+      "SPY hold": 20.289661396076152,
+      "Equal initial basket": 55.16287953592103
+    },
+    {
+      "year": "2018",
+      "Crossover": 2.8973924559867026,
+      "Relative strength": 2.380080063110901,
+      "Breakout": -5.8469129572666585,
+      "SPY hold": -4.148845482513108,
+      "Equal initial basket": -14.794630198904347
+    },
+    {
+      "year": "2019",
+      "Crossover": 15.035444286669165,
+      "Relative strength": 12.366016634578259,
+      "Breakout": 10.704508258879741,
+      "SPY hold": 28.35616475125482,
+      "Equal initial basket": 56.02411334322532
+    },
+    {
+      "year": "2020",
+      "Crossover": 33.03884024297867,
+      "Relative strength": 32.0551787424036,
+      "Breakout": 13.943259018134757,
+      "SPY hold": 16.43831795718691,
+      "Equal initial basket": 80.2713982965708
+    },
+    {
+      "year": "2021",
+      "Crossover": 41.154273001707594,
+      "Relative strength": 37.90975009372532,
+      "Breakout": 6.725987255095722,
+      "SPY hold": 26.124835963007143,
+      "Equal initial basket": 80.62930222972753
+    },
+    {
+      "year": "2022",
+      "Crossover": -0.4819292637634143,
+      "Relative strength": -0.4819292637634143,
+      "Breakout": -5.149477203865061,
+      "SPY hold": -17.55762902221679,
+      "Equal initial basket": -24.91443990745543
+    },
+    {
+      "year": "2023",
+      "Crossover": 31.67519873004432,
+      "Relative strength": 31.67519873004432,
+      "Breakout": 17.866016261755856,
+      "SPY hold": 24.141228279237502,
+      "Equal initial basket": 49.109735236062036
+    },
+    {
+      "year": "2024",
+      "Crossover": 43.52563557867033,
+      "Relative strength": 43.67833017852756,
+      "Breakout": 10.412269052934908,
+      "SPY hold": 23.02722200829066,
+      "Equal initial basket": 46.450512826231005
+    },
+    {
+      "year": "2025",
+      "Crossover": -2.8626090491524425,
+      "Relative strength": -4.276443251423734,
+      "Breakout": 6.794345079669584,
+      "SPY hold": 16.379824288714275,
+      "Equal initial basket": 18.603329775390186
+    },
+    {
+      "year": "2026",
+      "Crossover": -3.1231993357552335,
+      "Relative strength": -5.252508103662801,
+      "Breakout": -1.754179272774603,
+      "SPY hold": 7.723679845032527,
+      "Equal initial basket": -3.3458604233109868
+    }
+  ],
+  "dates": {
+    "sectors": [
+      "2012-05-18",
+      "2026-11-30",
+      3654
+    ],
+    "daily": [
+      "2012-05-18",
+      "2026-11-30",
+      3654
+    ],
+    "intraday": [
+      "2026-10-14",
+      "2026-12-11",
+      42
+    ]
+  },
+  "hash": {
+    "sectors": "d585f47fbee826a7c6cb630d76b63196d38a024839bee3a660c3de29e268ebc1",
+    "daily": "16038d1e153debbd4a2580e7a18712ba1de3965b0077f9fba94522ef5bde5e5d",
+    "intraday": "1930d1b8673f526a3857c88792846cbef0b4016fe542848b679a17f21df8ec68"
+  },
+  "curves": {
+    "Early": {
+      "2014-01": {
+        "Crossover": 5000.0,
+        "Relative strength": 5000.0,
+        "Breakout": 4935.87,
+        "SPY hold": 4840.92,
+        "Equal initial basket": 4992.93
+      },
+      "2014-02": {
+        "Crossover": 5000.0,
+        "Relative strength": 5000.0,
+        "Breakout": 5068.5,
+        "SPY hold": 5059.89,
+        "Equal initial basket": 5273.06
+      },
+      "2014-03": {
+        "Crossover": 5000.0,
+        "Relative strength": 5000.0,
+        "Breakout": 5077.3,
+        "SPY hold": 5101.6,
+        "Equal initial basket": 5161.49
+      },
+      "2014-04": {
+        "Crossover": 5000.0,
+        "Relative strength": 5000.0,
+        "Breakout": 5086.43,
+        "SPY hold": 5136.7,
+        "Equal initial basket": 5187.81
+      },
+      "2014-05": {
+        "Crossover": 5000.0,
+        "Relative strength": 5000.0,
+        "Breakout": 5060.63,
+        "SPY hold": 5254.69,
+        "Equal initial basket": 5362.19
+      },
+      "2014-06": {
+        "Crossover": 5000.0,
+        "Relative strength": 5000.0,
+        "Breakout": 5055.24,
+        "SPY hold": 5362.07,
+        "Equal initial basket": 5460.8
+      },
+      "2014-07": {
+        "Crossover": 5000.0,
+        "Relative strength": 5000.0,
+        "Breakout": 5052.41,
+        "SPY hold": 5291.06,
+        "Equal initial basket": 5528.24
+      },
+      "2014-08": {
+        "Crossover": 5000.0,
+        "Relative strength": 5000.0,
+        "Breakout": 5143.62,
+        "SPY hold": 5496.8,
+        "Equal initial basket": 5810.16
+      },
+      "2014-09": {
+        "Crossover": 5000.0,
+        "Relative strength": 5000.0,
+        "Breakout": 5135.09,
+        "SPY hold": 5422.52,
+        "Equal initial basket": 5803.82
+      },
+      "2014-10": {
+        "Crossover": 5000.0,
+        "Relative strength": 5000.0,
+        "Breakout": 5062.9,
+        "SPY hold": 5547.8,
+        "Equal initial basket": 5864.99
+      },
+      "2014-11": {
+        "Crossover": 5000.0,
+        "Relative strength": 5000.0,
+        "Breakout": 5134.69,
+        "SPY hold": 5697.38,
+        "Equal initial basket": 6138.97
+      },
+      "2014-12": {
+        "Crossover": 5000.0,
+        "Relative strength": 5000.0,
+        "Breakout": 4993.46,
+        "SPY hold": 5683.21,
+        "Equal initial basket": 5969.69
+      },
+      "2015-01": {
+        "Crossover": 5000.0,
+        "Relative strength": 5000.0,
+        "Breakout": 4969.36,
+        "SPY hold": 5518.78,
+        "Equal initial basket": 5864.35
+      },
+      "2015-02": {
+        "Crossover": 5001.35,
+        "Relative strength": 5001.35,
+        "Breakout": 5036.0,
+        "SPY hold": 5821.45,
+        "Equal initial basket": 6271.57
+      },
+      "2015-03": {
+        "Crossover": 4993.29,
+        "Relative strength": 4993.29,
+        "Breakout": 4958.25,
+        "SPY hold": 5732.38,
+        "Equal initial basket": 6146.8
+      },
+      "2015-04": {
+        "Crossover": 5042.97,
+        "Relative strength": 5042.97,
+        "Breakout": 4987.44,
+        "SPY hold": 5787.19,
+        "Equal initial basket": 6380.41
+      },
+      "2015-05": {
+        "Crossover": 5050.42,
+        "Relative strength": 5050.42,
+        "Breakout": 5012.47,
+        "SPY hold": 5859.55,
+        "Equal initial basket": 6425.53
+      },
+      "2015-06": {
+        "Crossover": 5029.95,
+        "Relative strength": 5055.28,
+        "Breakout": 4988.93,
+        "SPY hold": 5744.53,
+        "Equal initial basket": 6319.8
+      },
+      "2015-07": {
+        "Crossover": 5157.51,
+        "Relative strength": 5157.34,
+        "Breakout": 5128.4,
+        "SPY hold": 5870.08,
+        "Equal initial basket": 6580.52
+      },
+      "2015-08": {
+        "Crossover": 5105.55,
+        "Relative strength": 5134.08,
+        "Breakout": 5006.86,
+        "SPY hold": 5523.67,
+        "Equal initial basket": 6441.57
+      },
+      "2015-09": {
+        "Crossover": 5146.18,
+        "Relative strength": 5171.33,
+        "Breakout": 5054.6,
+        "SPY hold": 5388.48,
+        "Equal initial basket": 6520.68
+      },
+      "2015-10": {
+        "Crossover": 5398.39,
+        "Relative strength": 5423.54,
+        "Breakout": 5217.17,
+        "SPY hold": 5828.58,
+        "Equal initial basket": 7271.46
+      },
+      "2015-11": {
+        "Crossover": 5542.32,
+        "Relative strength": 5567.47,
+        "Breakout": 5325.49,
+        "SPY hold": 5849.1,
+        "Equal initial basket": 7532.42
+      },
+      "2015-12": {
+        "Crossover": 5584.72,
+        "Relative strength": 5609.87,
+        "Breakout": 5313.46,
+        "SPY hold": 5751.68,
+        "Equal initial basket": 7519.17
+      },
+      "2016-01": {
+        "Crossover": 5380.27,
+        "Relative strength": 5405.42,
+        "Breakout": 5248.88,
+        "SPY hold": 5477.63,
+        "Equal initial basket": 7242.26
+      },
+      "2016-02": {
+        "Crossover": 5343.79,
+        "Relative strength": 5368.95,
+        "Breakout": 5227.72,
+        "SPY hold": 5473.31,
+        "Equal initial basket": 7148.05
+      },
+      "2016-03": {
+        "Crossover": 5508.57,
+        "Relative strength": 5533.73,
+        "Breakout": 5296.48,
+        "SPY hold": 5824.58,
+        "Equal initial basket": 7695.28
+      },
+      "2016-04": {
+        "Crossover": 5452.77,
+        "Relative strength": 5477.93,
+        "Breakout": 5220.44,
+        "SPY hold": 5846.45,
+        "Equal initial basket": 7565.65
+      },
+      "2016-05": {
+        "Crossover": 5756.52,
+        "Relative strength": 5761.54,
+        "Breakout": 5291.63,
+        "SPY hold": 5941.22,
+        "Equal initial basket": 8292.35
+      },
+      "2016-06": {
+        "Crossover": 5706.62,
+        "Relative strength": 5735.77,
+        "Breakout": 5264.72,
+        "SPY hold": 5960.61,
+        "Equal initial basket": 8154.36
+      },
+      "2016-07": {
+        "Crossover": 5945.12,
+        "Relative strength": 5957.75,
+        "Breakout": 5400.63,
+        "SPY hold": 6166.89,
+        "Equal initial basket": 8993.57
+      },
+      "2016-08": {
+        "Crossover": 6043.29,
+        "Relative strength": 6049.87,
+        "Breakout": 5480.3,
+        "SPY hold": 6173.91,
+        "Equal initial basket": 9272.44
+      },
+      "2016-09": {
+        "Crossover": 6241.0,
+        "Relative strength": 6234.71,
+        "Breakout": 5465.75,
+        "SPY hold": 6173.96,
+        "Equal initial basket": 9756.36
+      },
+      "2016-10": {
+        "Crossover": 6316.08,
+        "Relative strength": 6318.44,
+        "Breakout": 5492.34,
+        "SPY hold": 6072.71,
+        "Equal initial basket": 9894.06
+      },
+      "2016-11": {
+        "Crossover": 6779.64,
+        "Relative strength": 6779.45,
+        "Breakout": 5619.29,
+        "SPY hold": 6284.12,
+        "Equal initial basket": 10624.12
+      },
+      "2016-12": {
+        "Crossover": 7151.49,
+        "Relative strength": 7144.63,
+        "Breakout": 5745.19,
+        "SPY hold": 6405.05,
+        "Equal initial basket": 11302.87
+      },
+      "2017-01": {
+        "Crossover": 7288.37,
+        "Relative strength": 7251.06,
+        "Breakout": 5822.76,
+        "SPY hold": 6513.05,
+        "Equal initial basket": 11817.47
+      },
+      "2017-02": {
+        "Crossover": 7243.67,
+        "Relative strength": 7179.11,
+        "Breakout": 5831.62,
+        "SPY hold": 6754.43,
+        "Equal initial basket": 11726.0
+      },
+      "2017-03": {
+        "Crossover": 7505.44,
+        "Relative strength": 7427.71,
+        "Breakout": 5901.87,
+        "SPY hold": 6762.61,
+        "Equal initial basket": 12283.42
+      },
+      "2017-04": {
+        "Crossover": 7488.58,
+        "Relative strength": 7392.8,
+        "Breakout": 5972.47,
+        "SPY hold": 6825.79,
+        "Equal initial basket": 12302.96
+      },
+      "2017-05": {
+        "Crossover": 8471.71,
+        "Relative strength": 8349.43,
+        "Breakout": 6150.92,
+        "SPY hold": 6916.51,
+        "Equal initial basket": 14300.89
+      },
+      "2017-06": {
+        "Crossover": 8404.77,
+        "Relative strength": 8298.85,
+        "Breakout": 6105.72,
+        "SPY hold": 6958.18,
+        "Equal initial basket": 14172.62
+      },
+      "2017-07": {
+        "Crossover": 8980.22,
+        "Relative strength": 8846.34,
+        "Breakout": 6117.05,
+        "SPY hold": 7092.37,
+        "Equal initial basket": 15369.03
+      },
+      "2017-08": {
+        "Crossover": 9268.31,
+        "Relative strength": 9119.59,
+        "Breakout": 6126.4,
+        "SPY hold": 7111.81,
+        "Equal initial basket": 15890.09
+      },
+      "2017-09": {
+        "Crossover": 9413.72,
+        "Relative strength": 9267.15,
+        "Breakout": 6052.12,
+        "SPY hold": 7246.13,
+        "Equal initial basket": 16189.13
+      },
+      "2017-10": {
+        "Crossover": 10271.55,
+        "Relative strength": 10091.48,
+        "Breakout": 6252.17,
+        "SPY hold": 7405.97,
+        "Equal initial basket": 18009.44
+      },
+      "2017-11": {
+        "Crossover": 10172.55,
+        "Relative strength": 9977.47,
+        "Breakout": 6253.2,
+        "SPY hold": 7618.19,
+        "Equal initial basket": 17856.54
+      },
+      "2017-12": {
+        "Crossover": 10015.62,
+        "Relative strength": 9815.86,
+        "Breakout": 6208.92,
+        "SPY hold": 7704.62,
+        "Equal initial basket": 17537.86
+      },
+      "2018-01": {
+        "Crossover": 11372.27,
+        "Relative strength": 11104.31,
+        "Breakout": 6371.06,
+        "SPY hold": 8110.7,
+        "Equal initial basket": 20532.52
+      },
+      "2018-02": {
+        "Crossover": 11286.57,
+        "Relative strength": 11029.56,
+        "Breakout": 6104.02,
+        "SPY hold": 7833.95,
+        "Equal initial basket": 20368.21
+      },
+      "2018-03": {
+        "Crossover": 10854.19,
+        "Relative strength": 10631.19,
+        "Breakout": 5973.09,
+        "SPY hold": 7634.07,
+        "Equal initial basket": 19429.87
+      },
+      "2018-04": {
+        "Crossover": 10750.74,
+        "Relative strength": 10523.69,
+        "Breakout": 5973.09,
+        "SPY hold": 7670.79,
+        "Equal initial basket": 19444.62
+      },
+      "2018-05": {
+        "Crossover": 11569.17,
+        "Relative strength": 11296.47,
+        "Breakout": 5999.67,
+        "SPY hold": 7844.4,
+        "Equal initial basket": 21311.09
+      },
+      "2018-06": {
+        "Crossover": 11240.39,
+        "Relative strength": 10956.41,
+        "Breakout": 5968.82,
+        "SPY hold": 7887.22,
+        "Equal initial basket": 20740.5
+      },
+      "2018-07": {
+        "Crossover": 11409.67,
+        "Relative strength": 11123.43,
+        "Breakout": 5924.22,
+        "SPY hold": 8158.57,
+        "Equal initial basket": 21102.35
+      },
+      "2018-08": {
+        "Crossover": 12527.96,
+        "Relative strength": 12187.57,
+        "Breakout": 6058.07,
+        "SPY hold": 8401.03,
+        "Equal initial basket": 23436.07
+      },
+      "2018-09": {
+        "Crossover": 12488.7,
+        "Relative strength": 12160.13,
+        "Breakout": 6025.68,
+        "SPY hold": 8447.82,
+        "Equal initial basket": 23316.1
+      },
+      "2018-10": {
+        "Crossover": 10754.67,
+        "Relative strength": 10505.95,
+        "Breakout": 5845.89,
+        "SPY hold": 7905.39,
+        "Equal initial basket": 19338.48
+      },
+      "2018-11": {
+        "Crossover": 10498.14,
+        "Relative strength": 10251.67,
+        "Breakout": 5845.89,
+        "SPY hold": 8040.93,
+        "Equal initial basket": 17012.55
+      },
+      "2018-12": {
+        "Crossover": 10305.82,
+        "Relative strength": 10049.48,
+        "Breakout": 5845.89,
+        "SPY hold": 7384.96,
+        "Equal initial basket": 14943.2
+      },
+      "2019-01": {
+        "Crossover": 10334.42,
+        "Relative strength": 10078.08,
+        "Breakout": 5845.89,
+        "SPY hold": 7925.23,
+        "Equal initial basket": 16300.2
+      },
+      "2019-02": {
+        "Crossover": 10327.4,
+        "Relative strength": 10071.06,
+        "Breakout": 5826.8,
+        "SPY hold": 8161.48,
+        "Equal initial basket": 16868.12
+      },
+      "2019-03": {
+        "Crossover": 10357.42,
+        "Relative strength": 10101.09,
+        "Breakout": 5994.51,
+        "SPY hold": 8297.38,
+        "Equal initial basket": 18474.6
+      },
+      "2019-04": {
+        "Crossover": 10573.6,
+        "Relative strength": 10230.81,
+        "Breakout": 6204.06,
+        "SPY hold": 8608.96,
+        "Equal initial basket": 19425.58
+      },
+      "2019-05": {
+        "Crossover": 10233.52,
+        "Relative strength": 9996.53,
+        "Breakout": 6043.3,
+        "SPY hold": 8102.71,
+        "Equal initial basket": 16649.05
+      },
+      "2019-06": {
+        "Crossover": 10573.69,
+        "Relative strength": 10236.2,
+        "Breakout": 6029.3,
+        "SPY hold": 8620.08,
+        "Equal initial basket": 18696.3
+      },
+      "2019-07": {
+        "Crossover": 10695.72,
+        "Relative strength": 10336.96,
+        "Breakout": 6043.37,
+        "SPY hold": 8739.69,
+        "Equal initial basket": 19067.61
+      },
+      "2019-08": {
+        "Crossover": 10628.63,
+        "Relative strength": 10317.02,
+        "Breakout": 5975.81,
+        "SPY hold": 8605.23,
+        "Equal initial basket": 18804.84
+      },
+      "2019-09": {
+        "Crossover": 10724.17,
+        "Relative strength": 10428.72,
+        "Breakout": 5980.97,
+        "SPY hold": 8759.24,
+        "Equal initial basket": 19097.06
+      },
+      "2019-10": {
+        "Crossover": 11153.74,
+        "Relative strength": 10738.7,
+        "Breakout": 6132.79,
+        "SPY hold": 8936.36,
+        "Equal initial basket": 20822.17
+      },
+      "2019-11": {
+        "Crossover": 11503.53,
+        "Relative strength": 11003.4,
+        "Breakout": 6303.17,
+        "SPY hold": 9232.82,
+        "Equal initial basket": 22035.76
+      },
+      "2019-12": {
+        "Crossover": 11855.34,
+        "Relative strength": 11292.2,
+        "Breakout": 6471.67,
+        "SPY hold": 9479.06,
+        "Equal initial basket": 23315.0
+      },
+      "2020-01": {
+        "Crossover": 12057.26,
+        "Relative strength": 11493.83,
+        "Breakout": 6566.26,
+        "SPY hold": 9475.55,
+        "Equal initial basket": 23882.95
+      },
+      "2020-02": {
+        "Crossover": 11907.93,
+        "Relative strength": 11393.28,
+        "Breakout": 6579.11,
+        "SPY hold": 8787.86,
+        "Equal initial basket": 24622.15
+      },
+      "2020-03": {
+        "Crossover": 11497.33,
+        "Relative strength": 11175.07,
+        "Breakout": 6538.14,
+        "SPY hold": 7786.05,
+        "Equal initial basket": 23734.24
+      },
+      "2020-04": {
+        "Crossover": 12186.16,
+        "Relative strength": 11795.71,
+        "Breakout": 6538.14,
+        "SPY hold": 8669.76,
+        "Equal initial basket": 26926.42
+      },
+      "2020-05": {
+        "Crossover": 12747.78,
+        "Relative strength": 12269.62,
+        "Breakout": 6670.9,
+        "SPY hold": 9043.44,
+        "Equal initial basket": 30297.06
+      },
+      "2020-06": {
+        "Crossover": 13354.75,
+        "Relative strength": 12804.69,
+        "Breakout": 6858.49,
+        "SPY hold": 9189.4,
+        "Equal initial basket": 32571.72
+      },
+      "2020-07": {
+        "Crossover": 14159.98,
+        "Relative strength": 13505.0,
+        "Breakout": 7126.3,
+        "SPY hold": 9679.72,
+        "Equal initial basket": 35885.0
+      },
+      "2020-08": {
+        "Crossover": 15793.36,
+        "Relative strength": 14936.05,
+        "Breakout": 7731.29,
+        "SPY hold": 10295.05,
+        "Equal initial basket": 42818.2
+      },
+      "2020-09": {
+        "Crossover": 15203.86,
+        "Relative strength": 14393.07,
+        "Breakout": 7440.03,
+        "SPY hold": 9941.86,
+        "Equal initial basket": 41595.11
+      },
+      "2020-10": {
+        "Crossover": 14726.57,
+        "Relative strength": 13983.44,
+        "Breakout": 7384.16,
+        "SPY hold": 9716.41,
+        "Equal initial basket": 39332.8
+      },
+      "2020-11": {
+        "Crossover": 15460.45,
+        "Relative strength": 14641.04,
+        "Breakout": 7340.15,
+        "SPY hold": 10675.45,
+        "Equal initial basket": 41935.69
+      },
+      "2020-12": {
+        "Crossover": 15772.21,
+        "Relative strength": 14911.94,
+        "Breakout": 7374.03,
+        "SPY hold": 11037.25,
+        "Equal initial basket": 42030.27
+      },
+      "2021-01": {
+        "Crossover": 15748.22,
+        "Relative strength": 14893.48,
+        "Breakout": 7400.64,
+        "SPY hold": 10934.38,
+        "Equal initial basket": 41839.29
+      },
+      "2021-02": {
+        "Crossover": 15714.45,
+        "Relative strength": 14872.7,
+        "Breakout": 7369.71,
+        "SPY hold": 11212.21,
+        "Equal initial basket": 42713.75
+      },
+      "2021-03": {
+        "Crossover": 15883.9,
+        "Relative strength": 15053.08,
+        "Breakout": 7361.94,
+        "SPY hold": 11677.91,
+        "Equal initial basket": 42689.58
+      },
+      "2021-04": {
+        "Crossover": 16847.13,
+        "Relative strength": 15912.62,
+        "Breakout": 7410.57,
+        "SPY hold": 12244.1,
+        "Equal initial basket": 47107.22
+      },
+      "2021-05": {
+        "Crossover": 16993.36,
+        "Relative strength": 16035.97,
+        "Breakout": 7351.91,
+        "SPY hold": 12318.08,
+        "Equal initial basket": 48828.94
+      },
+      "2021-06": {
+        "Crossover": 18512.39,
+        "Relative strength": 17355.12,
+        "Breakout": 7579.72,
+        "SPY hold": 12571.77,
+        "Equal initial basket": 56830.05
+      },
+      "2021-07": {
+        "Crossover": 18775.28,
+        "Relative strength": 17602.55,
+        "Breakout": 7605.85,
+        "SPY hold": 12853.92,
+        "Equal initial basket": 56539.5
+      },
+      "2021-08": {
+        "Crossover": 19925.22,
+        "Relative strength": 18612.13,
+        "Breakout": 7791.01,
+        "SPY hold": 13206.27,
+        "Equal initial basket": 62698.57
+      },
+      "2021-09": {
+        "Crossover": 18850.55,
+        "Relative strength": 17645.54,
+        "Breakout": 7627.76,
+        "SPY hold": 12639.49,
+        "Equal initial basket": 58214.42
+      },
+      "2021-10": {
+        "Crossover": 20640.04,
+        "Relative strength": 19207.79,
+        "Breakout": 7725.83,
+        "SPY hold": 13452.46,
+        "Equal initial basket": 68035.81
+      },
+      "2021-11": {
+        "Crossover": 22700.32,
+        "Relative strength": 20920.83,
+        "Breakout": 7976.28,
+        "SPY hold": 13352.83,
+        "Equal initial basket": 81187.91
+      },
+      "2021-12": {
+        "Crossover": 22263.15,
+        "Relative strength": 20565.01,
+        "Breakout": 7870.01,
+        "SPY hold": 13920.72,
+        "Equal initial basket": 75918.99
+      }
+    },
+    "Later": {
+      "2022-01": {
+        "Crossover": 5000.0,
+        "Relative strength": 5000.0,
+        "Breakout": 4968.35,
+        "SPY hold": 4733.72,
+        "Equal initial basket": 4744.87
+      },
+      "2022-02": {
+        "Crossover": 5000.0,
+        "Relative strength": 5000.0,
+        "Breakout": 4968.35,
+        "SPY hold": 4600.92,
+        "Equal initial basket": 4461.24
+      },
+      "2022-03": {
+        "Crossover": 5000.0,
+        "Relative strength": 5000.0,
+        "Breakout": 4946.06,
+        "SPY hold": 4764.68,
+        "Equal initial basket": 4615.18
+      },
+      "2022-04": {
+        "Crossover": 5000.0,
+        "Relative strength": 5000.0,
+        "Breakout": 4863.23,
+        "SPY hold": 4368.28,
+        "Equal initial basket": 4217.91
+      },
+      "2022-05": {
+        "Crossover": 5000.0,
+        "Relative strength": 5000.0,
+        "Breakout": 4863.23,
+        "SPY hold": 4377.58,
+        "Equal initial basket": 4157.4
+      },
+      "2022-06": {
+        "Crossover": 5000.0,
+        "Relative strength": 5000.0,
+        "Breakout": 4863.23,
+        "SPY hold": 4036.55,
+        "Equal initial basket": 3916.4
+      },
+      "2022-07": {
+        "Crossover": 5000.0,
+        "Relative strength": 5000.0,
+        "Breakout": 4869.7,
+        "SPY hold": 4383.95,
+        "Equal initial basket": 4158.34
+      },
+      "2022-08": {
+        "Crossover": 5000.0,
+        "Relative strength": 5000.0,
+        "Breakout": 4780.08,
+        "SPY hold": 4215.85,
+        "Equal initial basket": 4030.89
+      },
+      "2022-09": {
+        "Crossover": 4976.08,
+        "Relative strength": 4976.08,
+        "Breakout": 4780.08,
+        "SPY hold": 3851.81,
+        "Equal initial basket": 3752.66
+      },
+      "2022-10": {
+        "Crossover": 4975.9,
+        "Relative strength": 4975.9,
+        "Breakout": 4780.08,
+        "SPY hold": 4142.11,
+        "Equal initial basket": 3764.49
+      },
+      "2022-11": {
+        "Crossover": 4975.9,
+        "Relative strength": 4975.9,
+        "Breakout": 4795.22,
+        "SPY hold": 4356.81,
+        "Equal initial basket": 3925.44
+      },
+      "2022-12": {
+        "Crossover": 4975.9,
+        "Relative strength": 4975.9,
+        "Breakout": 4742.53,
+        "SPY hold": 4122.12,
+        "Equal initial basket": 3754.28
+      },
+      "2023-01": {
+        "Crossover": 4988.19,
+        "Relative strength": 4988.19,
+        "Breakout": 4794.87,
+        "SPY hold": 4362.62,
+        "Equal initial basket": 4011.76
+      },
+      "2023-02": {
+        "Crossover": 5061.77,
+        "Relative strength": 5061.77,
+        "Breakout": 4848.29,
+        "SPY hold": 4260.42,
+        "Equal initial basket": 4154.2
+      },
+      "2023-03": {
+        "Crossover": 5278.53,
+        "Relative strength": 5278.53,
+        "Breakout": 5110.46,
+        "SPY hold": 4406.78,
+        "Equal initial basket": 4495.06
+      },
+      "2023-04": {
+        "Crossover": 5369.66,
+        "Relative strength": 5369.66,
+        "Breakout": 5206.65,
+        "SPY hold": 4472.18,
+        "Equal initial basket": 4609.93
+      },
+      "2023-05": {
+        "Crossover": 5770.06,
+        "Relative strength": 5770.06,
+        "Breakout": 5564.55,
+        "SPY hold": 4491.38,
+        "Equal initial basket": 4960.72
+      },
+      "2023-06": {
+        "Crossover": 6011.53,
+        "Relative strength": 6011.53,
+        "Breakout": 5787.7,
+        "SPY hold": 4762.06,
+        "Equal initial basket": 5207.79
+      },
+      "2023-07": {
+        "Crossover": 6258.77,
+        "Relative strength": 6258.77,
+        "Breakout": 5958.71,
+        "SPY hold": 4907.16,
+        "Equal initial basket": 5374.51
+      },
+      "2023-08": {
+        "Crossover": 6262.25,
+        "Relative strength": 6262.25,
+        "Breakout": 5771.53,
+        "SPY hold": 4832.76,
+        "Equal initial basket": 5327.6
+      },
+      "2023-09": {
+        "Crossover": 6002.57,
+        "Relative strength": 6002.57,
+        "Breakout": 5655.29,
+        "SPY hold": 4619.89,
+        "Equal initial basket": 5109.36
+      },
+      "2023-10": {
+        "Crossover": 5953.93,
+        "Relative strength": 5953.93,
+        "Breakout": 5557.41,
+        "SPY hold": 4527.09,
+        "Equal initial basket": 5092.66
+      },
+      "2023-11": {
+        "Crossover": 6357.51,
+        "Relative strength": 6357.51,
+        "Breakout": 5575.78,
+        "SPY hold": 4909.09,
+        "Equal initial basket": 5462.96
+      },
+      "2023-12": {
+        "Crossover": 6552.03,
+        "Relative strength": 6552.03,
+        "Breakout": 5589.83,
+        "SPY hold": 5117.25,
+        "Equal initial basket": 5597.99
+      },
+      "2024-01": {
+        "Crossover": 6884.18,
+        "Relative strength": 6884.18,
+        "Breakout": 5730.05,
+        "SPY hold": 5192.95,
+        "Equal initial basket": 5928.46
+      },
+      "2024-02": {
+        "Crossover": 7543.51,
+        "Relative strength": 7543.51,
+        "Breakout": 6103.46,
+        "SPY hold": 5444.95,
+        "Equal initial basket": 6523.15
+      },
+      "2024-03": {
+        "Crossover": 7825.08,
+        "Relative strength": 7825.08,
+        "Breakout": 6221.33,
+        "SPY hold": 5610.8,
+        "Equal initial basket": 6721.68
+      },
+      "2024-04": {
+        "Crossover": 7622.1,
+        "Relative strength": 7622.1,
+        "Breakout": 6157.85,
+        "SPY hold": 5399.9,
+        "Equal initial basket": 6444.98
+      },
+      "2024-05": {
+        "Crossover": 8267.07,
+        "Relative strength": 8267.07,
+        "Breakout": 6150.05,
+        "SPY hold": 5653.8,
+        "Equal initial basket": 7150.82
+      },
+      "2024-06": {
+        "Crossover": 8785.32,
+        "Relative strength": 8785.32,
+        "Breakout": 6269.98,
+        "SPY hold": 5839.89,
+        "Equal initial basket": 7671.22
+      },
+      "2024-07": {
+        "Crossover": 8527.21,
+        "Relative strength": 8527.21,
+        "Breakout": 6161.03,
+        "SPY hold": 5905.79,
+        "Equal initial basket": 7462.64
+      },
+      "2024-08": {
+        "Crossover": 8625.87,
+        "Relative strength": 8625.87,
+        "Breakout": 6110.39,
+        "SPY hold": 6034.49,
+        "Equal initial basket": 7635.56
+      },
+      "2024-09": {
+        "Crossover": 8857.04,
+        "Relative strength": 8857.04,
+        "Breakout": 6122.55,
+        "SPY hold": 6152.75,
+        "Equal initial basket": 7835.22
+      },
+      "2024-10": {
+        "Crossover": 9043.77,
+        "Relative strength": 9043.77,
+        "Breakout": 6063.45,
+        "SPY hold": 6101.55,
+        "Equal initial basket": 7971.42
+      },
+      "2024-11": {
+        "Crossover": 9308.02,
+        "Relative strength": 9318.02,
+        "Breakout": 6153.35,
+        "SPY hold": 6440.65,
+        "Equal initial basket": 8203.15
+      },
+      "2024-12": {
+        "Crossover": 9403.84,
+        "Relative strength": 9413.85,
+        "Breakout": 6171.85,
+        "SPY hold": 6295.61,
+        "Equal initial basket": 8198.29
+      },
+      "2025-01": {
+        "Crossover": 9414.04,
+        "Relative strength": 9424.05,
+        "Breakout": 6186.25,
+        "SPY hold": 6453.01,
+        "Equal initial basket": 8061.73
+      },
+      "2025-02": {
+        "Crossover": 9176.19,
+        "Relative strength": 9186.19,
+        "Breakout": 6056.51,
+        "SPY hold": 6376.61,
+        "Equal initial basket": 8092.53
+      },
+      "2025-03": {
+        "Crossover": 8550.33,
+        "Relative strength": 8560.34,
+        "Breakout": 6056.51,
+        "SPY hold": 6045.67,
+        "Equal initial basket": 7418.73
+      },
+      "2025-04": {
+        "Crossover": 8263.84,
+        "Relative strength": 8273.85,
+        "Breakout": 6056.51,
+        "SPY hold": 5997.17,
+        "Equal initial basket": 7382.58
+      },
+      "2025-05": {
+        "Crossover": 8345.97,
+        "Relative strength": 8355.98,
+        "Breakout": 6091.17,
+        "SPY hold": 6345.67,
+        "Equal initial basket": 8233.7
+      },
+      "2025-06": {
+        "Crossover": 8415.73,
+        "Relative strength": 8425.73,
+        "Breakout": 6238.51,
+        "SPY hold": 6647.88,
+        "Equal initial basket": 8997.85
+      },
+      "2025-07": {
+        "Crossover": 8638.02,
+        "Relative strength": 8609.24,
+        "Breakout": 6426.43,
+        "SPY hold": 6790.18,
+        "Equal initial basket": 9561.3
+      },
+      "2025-08": {
+        "Crossover": 8632.95,
+        "Relative strength": 8619.5,
+        "Breakout": 6446.53,
+        "SPY hold": 6919.88,
+        "Equal initial basket": 9470.77
+      },
+      "2025-09": {
+        "Crossover": 8878.44,
+        "Relative strength": 8841.28,
+        "Breakout": 6591.57,
+        "SPY hold": 7149.49,
+        "Equal initial basket": 9854.52
+      },
+      "2025-10": {
+        "Crossover": 9174.05,
+        "Relative strength": 9015.72,
+        "Breakout": 6710.63,
+        "SPY hold": 7308.29,
+        "Equal initial basket": 10092.04
+      },
+      "2025-11": {
+        "Crossover": 9160.67,
+        "Relative strength": 9009.12,
+        "Breakout": 6621.42,
+        "SPY hold": 7321.59,
+        "Equal initial basket": 9556.8
+      },
+      "2025-12": {
+        "Crossover": 9134.65,
+        "Relative strength": 9011.27,
+        "Breakout": 6591.19,
+        "SPY hold": 7326.82,
+        "Equal initial basket": 9723.45
+      },
+      "2026-01": {
+        "Crossover": 9217.43,
+        "Relative strength": 9105.76,
+        "Breakout": 6627.28,
+        "SPY hold": 7427.32,
+        "Equal initial basket": 9780.25
+      },
+      "2026-02": {
+        "Crossover": 8955.17,
+        "Relative strength": 8916.52,
+        "Breakout": 6514.87,
+        "SPY hold": 7367.52,
+        "Equal initial basket": 9296.79
+      },
+      "2026-03": {
+        "Crossover": 8785.62,
+        "Relative strength": 8777.28,
+        "Breakout": 6514.85,
+        "SPY hold": 7028.99,
+        "Equal initial basket": 8974.06
+      },
+      "2026-04": {
+        "Crossover": 9443.67,
+        "Relative strength": 9382.65,
+        "Breakout": 6609.55,
+        "SPY hold": 7712.19,
+        "Equal initial basket": 9793.04
+      },
+      "2026-05": {
+        "Crossover": 9663.64,
+        "Relative strength": 9479.68,
+        "Breakout": 6783.09,
+        "SPY hold": 8090.39,
+        "Equal initial basket": 10386.87
+      },
+      "2026-06": {
+        "Crossover": 9352.54,
+        "Relative strength": 9236.68,
+        "Breakout": 6595.48,
+        "SPY hold": 8012.33,
+        "Equal initial basket": 9787.14
+      },
+      "2026-07": {
+        "Crossover": 9460.84,
+        "Relative strength": 9286.33,
+        "Breakout": 6583.54,
+        "SPY hold": 8014.93,
+        "Equal initial basket": 10000.37
+      },
+      "2026-08": {
+        "Crossover": 9511.84,
+        "Relative strength": 9312.7,
+        "Breakout": 6557.65,
+        "SPY hold": 8215.13,
+        "Equal initial basket": 10580.8
+      },
+      "2026-09": {
+        "Crossover": 9626.44,
+        "Relative strength": 9378.78,
+        "Breakout": 6560.17,
+        "SPY hold": 8189.82,
+        "Equal initial basket": 11144.19
+      },
+      "2026-10": {
+        "Crossover": 9099.82,
+        "Relative strength": 8817.34,
+        "Breakout": 6556.93,
+        "SPY hold": 8120.72,
+        "Equal initial basket": 10464.19
+      },
+      "2026-11": {
+        "Crossover": 8849.36,
+        "Relative strength": 8537.95,
+        "Breakout": 6475.57,
+        "SPY hold": 7892.72,
+        "Equal initial basket": 9398.11
+      }
+    },
+    "5": {
+      "2026-10-14": {
+        "equity": 5000.0,
+        "spy": 4981.26
+      },
+      "2026-10-15": {
+        "equity": 4999.87,
+        "spy": 4996.93
+      },
+      "2026-10-16": {
+        "equity": 5000.99,
+        "spy": 4981.5
+      },
+      "2026-10-19": {
+        "equity": 5001.97,
+        "spy": 4982.35
+      },
+      "2026-10-20": {
+        "equity": 5002.34,
+        "spy": 5012.72
+      },
+      "2026-10-21": {
+        "equity": 5003.32,
+        "spy": 5006.41
+      },
+      "2026-10-22": {
+        "equity": 5003.32,
+        "spy": 4983.64
+      },
+      "2026-10-23": {
+        "equity": 5002.03,
+        "spy": 4996.98
+      },
+      "2026-10-26": {
+        "equity": 5001.98,
+        "spy": 5020.95
+      },
+      "2026-10-27": {
+        "equity": 5002.62,
+        "spy": 5024.5
+      },
+      "2026-10-28": {
+        "equity": 5002.62,
+        "spy": 5012.74
+      },
+      "2026-10-29": {
+        "equity": 5002.62,
+        "spy": 5007.49
+      },
+      "2026-10-30": {
+        "equity": 5001.95,
+        "spy": 4993.45
+      },
+      "2026-11-02": {
+        "equity": 4998.0,
+        "spy": 4998.07
+      },
+      "2026-11-03": {
+        "equity": 4998.0,
+        "spy": 5014.48
+      },
+      "2026-11-04": {
+        "equity": 4992.89,
+        "spy": 5028.32
+      },
+      "2026-11-05": {
+        "equity": 4992.89,
+        "spy": 4882.37
+      },
+      "2026-11-06": {
+        "equity": 4993.26,
+        "spy": 4908.79
+      },
+      "2026-11-09": {
+        "equity": 4994.38,
+        "spy": 4962.75
+      },
+      "2026-11-10": {
+        "equity": 4991.47,
+        "spy": 4951.78
+      },
+      "2026-11-11": {
+        "equity": 4991.72,
+        "spy": 4958.69
+      },
+      "2026-11-12": {
+        "equity": 4997.41,
+        "spy": 4994.89
+      },
+      "2026-11-13": {
+        "equity": 4997.41,
+        "spy": 4940.26
+      },
+      "2026-11-16": {
+        "equity": 4997.41,
+        "spy": 4917.89
+      },
+      "2026-11-17": {
+        "equity": 4993.51,
+        "spy": 4871.24
+      },
+      "2026-11-18": {
+        "equity": 4993.63,
+        "spy": 4850.35
+      },
+      "2026-11-19": {
+        "equity": 4993.63,
+        "spy": 4795.91
+      },
+      "2026-11-20": {
+        "equity": 4993.63,
+        "spy": 4756.66
+      },
+      "2026-11-23": {
+        "equity": 4987.09,
+        "spy": 4752.14
+      },
+      "2026-11-24": {
+        "equity": 4984.59,
+        "spy": 4744.08
+      },
+      "2026-11-25": {
+        "equity": 4984.59,
+        "spy": 4714.91
+      },
+      "2026-11-27": {
+        "equity": 4986.0,
+        "spy": 4705.4
+      },
+      "2026-11-30": {
+        "equity": 4990.31,
+        "spy": 4698.67
+      },
+      "2026-12-01": {
+        "equity": 4989.9,
+        "spy": 4712.4
+      },
+      "2026-12-02": {
+        "equity": 4989.9,
+        "spy": 4713.01
+      },
+      "2026-12-03": {
+        "equity": 4992.32,
+        "spy": 4730.32
+      },
+      "2026-12-04": {
+        "equity": 4992.32,
+        "spy": 4700.73
+      },
+      "2026-12-07": {
+        "equity": 4998.07,
+        "spy": 4685.95
+      },
+      "2026-12-08": {
+        "equity": 4998.07,
+        "spy": 4664.8
+      },
+      "2026-12-09": {
+        "equity": 4998.07,
+        "spy": 4671.13
+      },
+      "2026-12-10": {
+        "equity": 4998.07,
+        "spy": 4617.46
+      },
+      "2026-12-11": {
+        "equity": 4999.33,
+        "spy": 4644.0
+      }
+    },
+    "15": {
+      "2026-10-14": {
+        "equity": 5000.0,
+        "spy": 4981.26
+      },
+      "2026-10-15": {
+        "equity": 4998.94,
+        "spy": 4996.93
+      },
+      "2026-10-16": {
+        "equity": 4998.57,
+        "spy": 4981.5
+      },
+      "2026-10-19": {
+        "equity": 4999.87,
+        "spy": 4982.35
+      },
+      "2026-10-20": {
+        "equity": 5000.18,
+        "spy": 5012.72
+      },
+      "2026-10-21": {
+        "equity": 5000.18,
+        "spy": 5006.41
+      },
+      "2026-10-22": {
+        "equity": 5000.18,
+        "spy": 4983.64
+      },
+      "2026-10-23": {
+        "equity": 4998.37,
+        "spy": 4996.98
+      },
+      "2026-10-26": {
+        "equity": 4998.37,
+        "spy": 5020.95
+      },
+      "2026-10-27": {
+        "equity": 4998.24,
+        "spy": 5024.5
+      },
+      "2026-10-28": {
+        "equity": 4998.24,
+        "spy": 5012.74
+      },
+      "2026-10-29": {
+        "equity": 4998.24,
+        "spy": 5007.49
+      },
+      "2026-10-30": {
+        "equity": 4997.57,
+        "spy": 4993.45
+      },
+      "2026-11-02": {
+        "equity": 4993.55,
+        "spy": 4998.07
+      },
+      "2026-11-03": {
+        "equity": 4993.55,
+        "spy": 5014.48
+      },
+      "2026-11-04": {
+        "equity": 4991.63,
+        "spy": 5028.32
+      },
+      "2026-11-05": {
+        "equity": 4991.63,
+        "spy": 4882.37
+      },
+      "2026-11-06": {
+        "equity": 4991.54,
+        "spy": 4908.79
+      },
+      "2026-11-09": {
+        "equity": 4992.39,
+        "spy": 4962.75
+      },
+      "2026-11-10": {
+        "equity": 4989.74,
+        "spy": 4951.78
+      },
+      "2026-11-11": {
+        "equity": 4989.74,
+        "spy": 4958.69
+      },
+      "2026-11-12": {
+        "equity": 4990.73,
+        "spy": 4994.89
+      },
+      "2026-11-13": {
+        "equity": 4990.73,
+        "spy": 4940.26
+      },
+      "2026-11-16": {
+        "equity": 4990.73,
+        "spy": 4917.89
+      },
+      "2026-11-17": {
+        "equity": 4986.83,
+        "spy": 4871.24
+      },
+      "2026-11-18": {
+        "equity": 4986.2,
+        "spy": 4850.35
+      },
+      "2026-11-19": {
+        "equity": 4986.2,
+        "spy": 4795.91
+      },
+      "2026-11-20": {
+        "equity": 4986.2,
+        "spy": 4756.66
+      },
+      "2026-11-23": {
+        "equity": 4980.67,
+        "spy": 4752.14
+      },
+      "2026-11-24": {
+        "equity": 4978.17,
+        "spy": 4744.08
+      },
+      "2026-11-25": {
+        "equity": 4978.17,
+        "spy": 4714.91
+      },
+      "2026-11-27": {
+        "equity": 4977.57,
+        "spy": 4705.4
+      },
+      "2026-11-30": {
+        "equity": 4981.87,
+        "spy": 4698.67
+      },
+      "2026-12-01": {
+        "equity": 4981.87,
+        "spy": 4712.4
+      },
+      "2026-12-02": {
+        "equity": 4981.87,
+        "spy": 4713.01
+      },
+      "2026-12-03": {
+        "equity": 4981.87,
+        "spy": 4730.32
+      },
+      "2026-12-04": {
+        "equity": 4981.87,
+        "spy": 4700.73
+      },
+      "2026-12-07": {
+        "equity": 4985.17,
+        "spy": 4685.95
+      },
+      "2026-12-08": {
+        "equity": 4985.17,
+        "spy": 4664.8
+      },
+      "2026-12-09": {
+        "equity": 4985.17,
+        "spy": 4671.13
+      },
+      "2026-12-10": {
+        "equity": 4985.17,
+        "spy": 4617.46
+      },
+      "2026-12-11": {
+        "equity": 4985.92,
+        "spy": 4644.0
+      }
+    }
+  },
+  "correlations": {
+    "Early": {
+      "Crossover": {
+        "Crossover": 1.0,
+        "Relative strength": 0.9963,
+        "Breakout": 0.6506
+      },
+      "Relative strength": {
+        "Crossover": 0.9963,
+        "Relative strength": 1.0,
+        "Breakout": 0.6449
+      },
+      "Breakout": {
+        "Crossover": 0.6506,
+        "Relative strength": 0.6449,
+        "Breakout": 1.0
+      }
+    },
+    "Later": {
+      "Crossover": {
+        "Crossover": 1.0,
+        "Relative strength": 0.9942,
+        "Breakout": 0.6302
+      },
+      "Relative strength": {
+        "Crossover": 0.9942,
+        "Relative strength": 1.0,
+        "Breakout": 0.6199
+      },
+      "Breakout": {
+        "Crossover": 0.6302,
+        "Relative strength": 0.6199,
+        "Breakout": 1.0
+      }
+    }
+  },
+  "sector_universe": [
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY",
+    "SPY"
+  ],
+  "sectors": [
+    {
+      "rule": "Crossover",
+      "return_pct": 19.513105624656735,
+      "annual_pct": 3.7134294584352467,
+      "drawdown_pct": -12.587730259294327,
+      "sharpe": 0.5554597452838114,
+      "completed": 33,
+      "open": 5,
+      "win_pct": 48.484848484848484,
+      "profit_factor": 2.3101883912735364,
+      "cost": 16.394760118484495,
+      "blocked": 0,
+      "exposure_pct": 50.80938078203909,
+      "stress_pct": -12.316371016670766,
+      "tail_mean_pct": -14.368647374460501
+    },
+    {
+      "rule": "Relative strength",
+      "return_pct": 15.805259299201978,
+      "annual_pct": 3.0469947722454593,
+      "drawdown_pct": -11.64196974747579,
+      "sharpe": 0.5311044163693258,
+      "completed": 23,
+      "open": 5,
+      "win_pct": 43.47826086956522,
+      "profit_factor": 1.996941065894287,
+      "cost": 11.758065099716188,
+      "blocked": 0,
+      "exposure_pct": 38.69945738558905,
+      "stress_pct": -10.981746372478481,
+      "tail_mean_pct": -13.35290330860387
+    },
+    {
+      "rule": "Breakout",
+      "return_pct": 3.9092217724228995,
+      "annual_pct": 0.7874642723795233,
+      "drawdown_pct": -8.010198023879378,
+      "sharpe": 0.20080996853654862,
+      "completed": 126,
+      "open": 2,
+      "win_pct": 40.476190476190474,
+      "profit_factor": 1.1337979300367573,
+      "cost": 56.995864992141726,
+      "blocked": 0,
+      "exposure_pct": 29.649954387783634,
+      "stress_pct": -8.750610768373628,
+      "tail_mean_pct": -10.223326390311236
+    },
+    {
+      "rule": "Sector basket",
+      "return_pct": 51.53283338493348,
+      "annual_pct": 8.873412102659328,
+      "drawdown_pct": -14.96876850813239,
+      "sharpe": 0.7232661442017287
+    }
+  ]
+}

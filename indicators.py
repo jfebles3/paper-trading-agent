@@ -190,3 +190,25 @@ def add_all(df, intraday=False):
     df["VWAP"] = vwap(df) if intraday else float("nan")
     df["Pattern"] = candle_patterns(df)
     return df
+
+def daily_snapshot(bars, today=None):
+    """Compact daily input for the model. Exclude today's potentially partial candle."""
+    today = today or pd.Timestamp.now(tz="America/New_York").date().isoformat()
+    frame = pd.DataFrame([b for b in bars if b["date"] < today])
+    if len(frame) < 201:
+        return {"ready": False, "sessions": len(frame), "reason": "need 201 completed sessions"}
+    dates = pd.to_datetime(frame["date"])
+    if not dates.is_monotonic_increasing or not dates.is_unique:
+        raise ValueError("non-chronological daily history")
+    if not np.isfinite(frame["close"]).all() or (frame["close"] <= 0).any():
+        raise ValueError("invalid close")
+    add_all(frame)
+    prev, last = frame.iloc[-2], frame.iloc[-1]
+    before = prev["SMA 50"] - prev["SMA 200"]
+    now = last["SMA 50"] - last["SMA 200"]
+    score, label, reasons = signal(frame)
+    return {"ready": True, "as_of": last["date"], "sessions": len(frame),
+            "cross": "up" if before <= 0 < now else "down" if before >= 0 > now else "none",
+            "score": int(score), "label": label, "reasons": [r for _, r in reasons],
+            **{k: round(float(last[k]), 4) if np.isfinite(last[k]) else None
+               for k in ("close", "SMA 50", "SMA 200", "ATR", "RSI")}}

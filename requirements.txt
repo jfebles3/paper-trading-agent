@@ -1,3 +1,7 @@
 anthropic>=2.19
 streamlit>=1.68
 pywebview>=6.2
+numpy>=1.26
+pandas>=2.2
+altair>=5
+tzdata>=2024.1
