@@ -5,6 +5,10 @@ Every order goes through the same guardrails as the agent's.
 """
 import json
 import os
+import sqlite3
+import execution
+import providers
+import research_ui
 
 import altair as alt
 import pandas as pd
@@ -26,7 +30,7 @@ ALPACA_STEPS = """1. Sign up free at [alpaca.markets](https://app.alpaca.markets
 4. Copy the **Key** and the **Secret** into the boxes below. The secret is only shown once, so if you lose it,
    generate new keys."""
 
-CLAUDE_STEPS = """The AI coach is optional; the terminal works without it. It needs a **Claude Pro or Max** plan
+CLAUDE_STEPS = """Choose **Use any chat** on a chart for copy and paste. For automated calls, set AI_BASE_URL and AI_MODEL in .env.\n\nFor the Claude Code option use a **Claude Pro or Max** plan
 (claude.ai) and the free **Claude Code** program:
 1. Install Claude Code: follow the Windows steps at [claude.com/claude-code](https://claude.com/claude-code).
 2. Open the Start menu, type **PowerShell**, open it and run `claude auth login`. Log in with your Claude account
@@ -169,29 +173,42 @@ def price_charts(df, found_levels, lines, intraday=False, patterns=False, cone=N
 def your_call(key, symbol, bars, bar, chart_name, timeframe, price, held, max_gap):
     """You pick buy, sell or wait and say why, then the AI suggests and compares. Returns the AI's idea, if any."""
     ideas = st.session_state.setdefault("ideas", {})
-    st.markdown("**Your call first**: what would you do here, and why? Then compare with the AI.")
+    st.markdown("**Your call first** · The coach receives the chart and holdings only.")
     left, right = st.columns([2, 3])
     mine = left.radio("Your call", ["buy", "sell", "wait"], index=None, horizontal=True, key=f"mine:{key}",
                       label_visibility="collapsed")
     why = right.text_input("Why?", key=f"why:{key}", max_chars=coach.MAX_TEXT_CHARS, label_visibility="collapsed",
                            placeholder="Why? e.g. price bounced off support and RSI is rising")
+    with st.expander("Use any chat · copy and paste"):
+        st.caption("This prompt shares the symbol, chart and shares held. Only copy it to a provider you trust.")
+        if mine and why.strip():
+            request = coach.suggest_prompt(symbol, coach.chart_facts(bars, bar), chart_name, held, max_gap)
+            st.code(coach.SYSTEM + "\n" + request + "\nReturn only JSON matching " + coach.SUGGEST_SCHEMA,
+                    language=None)
+        pasted = st.text_input("Paste the JSON reply", key=f"reply:{key}:{bars['date'].iloc[-1]}", max_chars=12000)
+        manual = st.button("Check pasted idea", disabled=not (mine and why.strip() and pasted))
     if st.button("Compare with the AI", type="primary", disabled=not (mine and why.strip()),
                  help="The coach reads every indicator here, suggests buy, sell or wait with an entry, stop and "
-                      "target drawn on the chart, and says where it agrees with you. Runs Claude Code on your plan."):
+                      "target drawn on the chart, and an independent explanation. Your call is kept out of this prompt.") or manual:
         settings = load_config()["coach"]
-        prompt = coach.suggest_prompt(symbol, coach.chart_facts(bars, bar), chart_name, held, max_gap, mine, why)
+        prompt = coach.suggest_prompt(symbol, coach.chart_facts(bars, bar), chart_name, held, max_gap)
         with st.spinner("The coach is reading the chart..."):
             try:
-                idea = coach.suggest(prompt, price, held, max_gap, settings["model"], settings["calls_per_hour"])
+                if manual:
+                    idea = coach.validated(coach.decode(pasted), price, held, max_gap)
+                    provider = "pasted"
+                else:
+                    idea = coach.suggest(prompt, price, held, max_gap, settings["model"], settings["calls_per_hour"])
+                    provider = os.getenv("AI_MODEL") if os.getenv("AI_BASE_URL") else "Claude Code / " + settings["model"]
             except coach.OffTopic as e:
                 agent.log({"type": "coach_refusal", "button": "Compare with the AI", "prompt": prompt}, agent.LOG_PATH)
                 st.warning(str(e))
             except coach.CoachError as e:
                 st.error(f"Coach unavailable: {e}")
             else:
-                ideas[key] = {**idea, "mine": mine, "at": bars["date"].iloc[-1]}
+                ideas[key] = {**idea, "mine": mine, "at": bars["date"].iloc[-1], "why": why.strip()}
                 agent.log({"type": "call", "symbol": symbol, "timeframe": timeframe, "price": price, "mine": mine,
-                           "my_reason": why.strip(), "ai": idea["action"], "confidence": idea["confidence"],
+                           "my_reason": why.strip(), "provider": provider, "blind": not manual, "bar_time": str(bars["date"].iloc[-1]), "ai": idea["action"], "confidence": idea["confidence"],
                            **{k: idea[k] for k in ("entry", "stop", "target")}}, agent.LOG_PATH)
     idea = ideas.get(key)
     if idea:
@@ -208,12 +225,19 @@ def your_call(key, symbol, bars, bar, chart_name, timeframe, price, held, max_ga
         ago = int((bars["date"] > idea["at"]).sum())
         if ago:
             st.caption(f"Made {ago} {bar}{'s' if ago > 1 else ''} ago; the chart has moved since.")
-        st.markdown(idea["answer"])
+        st.text(idea["answer"])
+        st.caption(f"Your original reason · {idea['why']}")
         if idea["action"] != "wait" and st.button("Fill the order ticket", help="Copies this plan into the ticket. "
                                                   "Nothing is sent until you write your reason and press Place order."):
-            st.session_state.setdefault("fills", {})[symbol] = coach.ticket_fill(
-                idea, equity, held, guardrails.MAX_POSITION_PCT)
-            st.rerun()
+            try:
+                if ago or coach.check_suggestion(idea, price, held, max_gap):
+                    raise coach.CoachError("The plan is stale. Compare again with the latest chart.")
+                st.session_state.setdefault("fills", {})[symbol] = coach.ticket_fill(
+                    idea, equity, held, guardrails.MAX_POSITION_PCT)
+            except coach.CoachError as err:
+                st.warning(str(err))
+            else:
+                st.rerun()
         st.caption("An idea from an AI reading indicators, checked in code for sensible prices. Not advice and "
                    "not a forecast: decide for yourself.")
     return idea
@@ -271,14 +295,14 @@ def chart_panel(symbol, timeframe, bar, chart_name, advanced):
         st.markdown(INDICATOR_HELP)
 
 
-@st.cache_data(ttl=600, show_spinner="Checking Claude Code...")
+@st.cache_data(ttl=600, show_spinner="Checking coach configuration...")
 def coach_status():
     return coach.status()
 
 
 def coach_checklist():
     ready, message = coach_status()
-    st.markdown(f"**AI coach:** {':green[' if ready else ':orange['}{message}]")
+    st.text(f"AI coach · {message}")
     if not ready:
         st.markdown(CLAUDE_STEPS)
     if st.button("Check again", key="check-claude"):
@@ -289,6 +313,8 @@ def coach_checklist():
 def setup_page(error):
     """Shown until the terminal can reach Alpaca: connect a paper account by pasting its keys."""
     st.title("Welcome to your paper trading terminal")
+    st.caption("Try the $5,000 strategy lab from the sidebar without connecting an account.")
+    st.sidebar.button("Open strategy lab", on_click=show_lab)
     st.markdown("You'll practice trading with **fake money** on a free Alpaca paper account. "
                 "Connect one to start: it takes about five minutes.")
     with st.container(border=True):
@@ -302,12 +328,14 @@ def setup_page(error):
                     st.error("Paste both the key and the secret.")
                 else:
                     from broker import AlpacaPaper, KEYS
+                    previous = {k: os.environ[k] for k in KEYS if k in os.environ}
                     os.environ.update(dict(zip(KEYS, (key_id, secret))))
                     try:
                         AlpacaPaper().account()
                     except (RuntimeError, OSError) as e:
                         for k in KEYS:
                             os.environ.pop(k, None)
+                        os.environ.update(previous)
                         st.error(f"Alpaca didn't accept these keys. Check you copied paper keys, not live ones. ({e})")
                     else:
                         save_env(dict(zip(KEYS, (key_id, secret))))  # remembered for next time, in .env on this PC
@@ -324,7 +352,7 @@ def setup_page(error):
 def coach_panel(key, label, make_prompt):
     """A button that asks the coach. The answer stays on screen until key changes (a new symbol, order or trade)."""
     answers = st.session_state.setdefault("coach", {})
-    if st.button(label, key=f"coach-{label}", help="Runs Claude Code on your Claude plan. Takes a few seconds."):
+    if st.button(label, key=f"coach-{label}", help="Sends your question and relevant data to the configured coach. Usage charges may apply."):
         settings, prompt = load_config()["coach"], make_prompt()
         with st.spinner("The coach is thinking..."):
             try:
@@ -336,15 +364,25 @@ def coach_panel(key, label, make_prompt):
                 st.error(f"Coach unavailable: {e}")
     if key in answers:
         with st.container(border=True):
-            st.markdown(answers[key])
+            st.text(answers[key])
 
 
 def read_log(kind):
     """Log entries of one type: "order" (the journal) or "call" (your calls vs the AI's)."""
-    if not agent.LOG_PATH.exists():
-        return []
-    lines = agent.LOG_PATH.read_text(encoding="utf-8").splitlines()
-    return [e for e in map(json.loads, filter(None, lines)) if e.get("type") == kind]
+    records, skipped = execution.journal(agent.LOG_PATH, kind)
+    if skipped:
+        st.warning(f"Skipped {skipped} unreadable journal line(s). The original file is unchanged.")
+    return records
+
+
+def show_lab():
+    st.session_state.lab = not st.session_state.get("lab", False)
+
+
+if st.session_state.get("lab"):
+    st.button("Back to terminal", on_click=show_lab)
+    research_ui.render()
+    st.stop()
 
 
 # --- account ---------------------------------------------------------------
@@ -357,8 +395,14 @@ except (RuntimeError, OSError) as e:  # missing/wrong keys or no connection
     st.stop()
 
 equity = account["equity"]
+if not guardrails.positive(equity):
+    st.error("Account equity is unavailable or nonpositive. Check the account directly at Alpaca.")
+    st.button("Open strategy lab", on_click=show_lab)
+    st.stop()
 with st.sidebar:
     st.metric("Equity", f"${equity:,.2f}", f"{equity - account['last_equity']:+,.2f} today")
+    st.caption(f"Single-symbol cap ${equity * guardrails.MAX_POSITION_PCT:,.2f} at your broker balance.")
+    st.button("Open strategy lab", on_click=show_lab)
     st.metric("Cash", f"${account['cash']:,.2f}")
     st.metric("Buying power", f"${account['buying_power']:,.2f}")
     st.write(f"Market is **{'open' if market_open else 'closed'}**.")
@@ -385,6 +429,14 @@ with trade_tab:
             help="Daily candles suit swing trading (days to weeks). 5 and 15 minute candles suit day trading.")]
         # While the market is open only this part reruns each minute, so the ticket keeps what you typed.
         st.fragment(chart_panel, run_every=60 if market_open else None)(symbol, timeframe, bar, chart_name, advanced)
+        with st.expander("Company research · optional"):
+            st.caption("One current Financial Modeling Prep profile per click. Coverage depends on your plan. "
+                       "These facts stay separate from orders and historical tests.")
+            if st.button("Look up company"):
+                try:
+                    st.json(providers.company(symbol))
+                except RuntimeError as err:
+                    st.info(str(err))
     bars = load_bars(symbol, 300, timeframe)
 
     with ticket_col:
@@ -393,19 +445,19 @@ with trade_tab:
         # Values copied from an AI suggestion; widgets have no keys, so new defaults redraw them.
         fill = st.session_state.get("fills", {}).get(symbol, {})
         if fill:
-            st.info("Filled in from the AI suggestion, sized to risk about 1% of your account. Check it, "
+            st.info("Filled from an AI suggestion. Check the price, quantity and risk, "
                     "then write in your own words why you agree.")
         side = st.radio("Side", ["buy", "sell"], index=["buy", "sell"].index(fill.get("side", "buy")), horizontal=True)
         qty = st.number_input("Shares", min_value=1, value=fill.get("qty", 1), step=1)
         order_type = st.radio("Order type", ["market", "limit"], index=1 if fill else 0, horizontal=True,
-                              help="Market fills now at the current price. Limit fills only at your price or better.")
+                              help="Market orders may fill at a different price. Limits may never fill.")
         limit_price = stop_loss = take_profit = None
         if order_type == "limit":
             limit_price = st.number_input("Limit price ($)", min_value=0.01, value=fill.get("limit", round(price, 2)),
                                           format="%.2f")
         if side == "buy":
             if st.checkbox("Add a stop-loss", value="stop" in fill,
-                           help="Sells automatically if the price falls to this level."):
+                           help="Triggers a sell. The fill can be lower after a gap."):
                 stop_loss = st.number_input("Stop price ($)", min_value=0.01,
                                             value=fill.get("stop", round(price * 0.95, 2)), format="%.2f")
             if st.checkbox("Add a take-profit", value="target" in fill,
@@ -422,9 +474,12 @@ with trade_tab:
         st.write(f"Estimated {'cost' if side == 'buy' else 'proceeds'}: **${value:,.2f}** ({value / equity:.1%} of equity)")
         if stop_loss and stop_loss < entry:
             risk = (entry - stop_loss) * qty
-            st.write(f"If the stop hits you lose about **${risk:,.2f}** ({risk / equity:.2%} of equity).")
+            st.write(f"At the exact stop price, the estimated loss is **${risk:,.2f}** ({risk / equity:.2%} of equity).")
         if take_profit and take_profit > entry:
             st.write(f"If the take-profit hits you gain about **${(take_profit - entry) * qty:,.2f}**.")
+
+        if stop_loss or take_profit:
+            st.caption("Day orders can expire at the close. Check remaining protection after fills. A gap can increase losses.")
 
         order = {"symbol": symbol, "side": side, "qty": int(qty), "type": order_type,
                  "limit_price": limit_price, "stop_loss": stop_loss, "take_profit": take_profit}
@@ -441,20 +496,18 @@ with trade_tab:
                                                      "No price history." if bars.empty else coach.chart_facts(bars, bar)))
 
         if st.button("Place order", type="primary", disabled=bool(blocked) or not reason.strip()):
-            # "type" in the log means the event type; the order's own type goes in order_type.
-            event = {"source": "manual", **order, "type": "order", "order_type": order_type,
-                     "price": price, "reason": reason.strip()}
             try:
-                result = broker.submit_order(symbol, side, int(qty), order_type, limit_price, stop_loss, take_profit)
-            except (RuntimeError, OSError) as e:
-                agent.log({**event, "status": "rejected", "why": str(e)}, agent.LOG_PATH)
-                st.error(f"Order rejected: {e}")
+                result = execution.place(broker, order, reason.strip(), "manual", agent.LOG_PATH)
+            except (RuntimeError, OSError, ValueError, sqlite3.Error) as err:
+                st.error(f"Order processing stopped. Check the journal and broker before retrying. {err}")
             else:
-                agent.log({**event, "status": "submitted", **result}, agent.LOG_PATH)
-                st.session_state.flash = f"Sent: {side} {qty} {symbol} ({order_type}). Status: {result['broker_status']}."
-                st.session_state.clear_reason = True
-                st.session_state.get("fills", {}).pop(symbol, None)
-                st.rerun()
+                if result["status"] == "submitted":
+                    st.session_state.flash = f"Sent: {side} {qty} {symbol} ({order_type}). Status: {result['broker_status']}."
+                    st.session_state.clear_reason = True
+                    st.session_state.get("fills", {}).pop(symbol, None)
+                    st.rerun()
+                else:
+                    st.error(result["why"])
 
 # --- positions & orders ------------------------------------------------------
 with positions_tab:
@@ -488,6 +541,10 @@ with positions_tab:
 
     st.subheader("You vs SPY (last 3 months)")
     history = load_history()
+    peak = max([equity] + [record["equity"] for record in history])
+    if peak > 0 and equity <= .9 * peak:
+        st.warning(f"Review your paper account. Equity is {1-equity/peak:.1%} below the three-month high. "
+                   "Deposits and withdrawals can affect this comparison.")
     spy = load_bars("SPY", 70)
     if len(history) < 2 or spy.empty:
         st.caption("Not enough account history yet.")
@@ -503,21 +560,37 @@ with positions_tab:
 
 # --- journal -----------------------------------------------------------------
 with journal_tab:
+    if st.button("Sync paper fills", help="Read broker states for outstanding tracked orders. Never resends orders."):
+        problems = execution.sync(broker, agent.LOG_PATH)
+        if problems:
+            st.warning("Unresolved requests. Verify these with Alpaca before retrying. " + " | ".join(problems))
+        else:
+            st.success("Checked all locally tracked, outstanding orders.")
     entries = read_log("order")
+    if any(e.get("status") == "unknown" for e in entries):
+        st.error(execution.UNCERTAIN)
+    st.caption("Price is an estimate at decision time. Filled quantity and average fill price come from the broker. "
+               "Use Sync paper fills for updates. Older entries without tracking IDs remain unverified.")
     if not entries:
         st.info("No trades yet. Every order you or the agent send (or that gets blocked) shows up here.")
     else:
         df = pd.DataFrame(entries[::-1])
         df["source"] = df.get("source", pd.Series(dtype=str)).fillna("agent")  # older agent entries have no source
-        columns = [c for c in ("time", "source", "side", "qty", "symbol", "order_type", "price", "status", "reason", "why")
+        columns = [c for c in ("time", "source", "side", "qty", "symbol", "order_type", "price", "status", "broker_status", "filled_qty", "filled_price", "filled_at", "reason", "why", "client_order_id")
                    if c in df]
         st.dataframe(df[columns], hide_index=True, width="stretch")
 
         st.subheader("Review a trade with the coach")
-        trades = {f"{e.get('time', '')[:16].replace('T', ' ')} · {e.get('side')} {e.get('qty')} {e.get('symbol')} "
-                  f"· {e.get('status')}": e for e in entries[::-1]}
-        picked = trades[st.selectbox("Trade", list(trades))]
-        coach_panel(f"review:{picked.get('time')}:{picked.get('symbol')}", "Review this trade",
+        trades = {f"{n} · {e.get('time', '')[:19]} · {e.get('side')} {e.get('qty')} {e.get('symbol')} "
+                  f"· {e.get('broker_status', e.get('status'))}": e for n, e in enumerate(entries[::-1], 1)}
+        picked = dict(trades[st.selectbox("Trade", list(trades))])
+        if picked.get("filled_price") and picked.get("filled_qty") and picked.get("filled_at"):
+            picked.update(price=picked["filled_price"], qty=picked["filled_qty"], time=picked["filled_at"],
+                          status=picked["broker_status"])
+        else:
+            st.caption("Reviewing the original decision only. No confirmed complete fill is available.")
+            picked["status"] = "unverified decision only"
+        coach_panel(f"review:{picked.get('time')}:{picked.get('symbol')}:{picked.get('status')}", "Review this trade",
                     lambda: coach.review_trade_prompt(picked, coach.since_facts(load_bars(picked["symbol"]), picked)))
 
     calls = read_log("call")
@@ -527,11 +600,11 @@ with journal_tab:
     else:
         now = {sym: broker.latest_price(sym) for sym in {c["symbol"] for c in calls}}
         rows = [{"Time": c["time"][:16].replace("T", " "), "Symbol": c["symbol"], "Chart": c["timeframe"],
-                 "You": c["mine"], "AI": c["ai"], "Price then": c["price"],
+                 "Model": c.get("provider", "legacy"), "You": c["mine"], "AI": c["ai"], "Price then": c["price"],
                  "Move since %": (now[c["symbol"]] / c["price"] - 1) * 100} for c in calls[::-1]]
         agree = sum(c["mine"] == c["ai"] for c in calls)
-        st.caption(f"You agreed with the AI on {agree} of {len(calls)} calls. A buy call is right if the price "
-                   "rose since, a sell call if it fell, and wait if it barely moved.")
+        st.caption(f"You agreed with the AI on {agree} of {len(calls)} calls. Movement since a call is descriptive. "
+                   "Different holding periods cannot be compared as an accuracy score.")
         st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", column_config={
             "Price then": st.column_config.NumberColumn(format="$%.2f"),
             "Move since %": st.column_config.NumberColumn(format="%+.2f%%")})

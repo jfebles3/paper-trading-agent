@@ -8,9 +8,12 @@ Guardrails, strongest first:
 5. A trade suggestion is checked in code (sides of the stop and target, distance from the price, reward vs
    risk) before it's shown, and it only fills in the order ticket: you still press Place order.
 
-It runs Claude Code (`claude -p`), so it uses your Claude subscription (Pro/Max) instead of a paid API key.
+Choose a compatible chat endpoint or Claude Code. Pasted JSON works offline.
 The numbers it talks about are computed here in code, so the coach explains facts instead of guessing them.
 """
+import providers
+import math
+import os
 import html
 import json
 import shutil
@@ -19,6 +22,7 @@ import tempfile
 import time
 from collections import deque
 
+from guardrails import finite, positive
 from indicators import CHART_BARS, levels, likely_range, pattern_record, range_record, signal
 
 SYSTEM = (
@@ -52,13 +56,25 @@ _recent_calls = deque()  # start times of coach calls in this process, for calls
 LOGIN_HELP = "Log in once: open a terminal and run `claude auth login`, then try again."
 
 
+def cli_env():
+    return {k: v for k, v in os.environ.items()
+            if not k.upper().startswith(("ALPACA_", "AI_", "FMP_", "ANTHROPIC_"))}
+
+
 def status():
+    if os.getenv("AI_BASE_URL"):
+        try:
+            base, model = providers.settings()
+        except RuntimeError as err:
+            return False, str(err)
+        return True, f"Configured for {model} at {base} (connection untested)."
+
     """(ready, message) for the setup checklist: is Claude Code installed and logged in?"""
     exe = shutil.which("claude")
     if not exe:
         return False, "Claude Code isn't installed. The AI coach needs it (and a Claude Pro or Max plan)."
     try:
-        out = subprocess.run([exe, "auth", "status"], capture_output=True, text=True, encoding="utf-8", timeout=30)
+        out = subprocess.run([exe, "auth", "status"], capture_output=True, text=True, encoding="utf-8", timeout=30, env=cli_env())
         info = json.loads(out.stdout)
     except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
         return False, f"Claude Code is installed but didn't answer. {LOGIN_HELP}"
@@ -95,6 +111,15 @@ def _run(prompt, schema, model, calls_per_hour, timeout):
         minutes = (3600 - (now - _recent_calls[0])) / 60
         raise CoachError(f"The coach has answered {calls_per_hour} questions in the last hour (calls_per_hour in "
                          f"config.toml). Try again in about {minutes:.0f} minutes.")
+    if os.getenv("AI_BASE_URL"):
+        _recent_calls.append(now)
+        try:
+            message = providers.completion([
+                {"role": "system", "content": SYSTEM + "\nReturn only JSON matching this schema. " + schema},
+                {"role": "user", "content": prompt}], timeout=timeout)
+        except RuntimeError as exc:
+            raise CoachError(str(exc)) from None
+        return decode(message.get("content"), schema)
     exe = shutil.which("claude")
     if not exe:
         raise CoachError(f"Claude Code isn't installed. Install it from https://claude.com/claude-code. {LOGIN_HELP}")
@@ -104,7 +129,8 @@ def _run(prompt, schema, model, calls_per_hour, timeout):
     _recent_calls.append(now)  # count failed calls too, so retrying in a loop is also limited
     try:
         out = subprocess.run(cmd, input=prompt, capture_output=True, text=True, encoding="utf-8",
-                             timeout=timeout, cwd=tempfile.gettempdir())
+                             timeout=timeout, cwd=tempfile.gettempdir(),
+                             env=cli_env())
     except subprocess.TimeoutExpired:
         raise CoachError("The coach took too long to answer. Try again.") from None
     try:
@@ -131,13 +157,13 @@ def check_suggestion(s, price, held, max_gap):
         return None
     if action not in ("buy", "sell"):
         return f"unknown action {action!r}"
-    if not isinstance(entry, (int, float)) or entry <= 0:
+    if not positive(entry) or not positive(price):
         return "no entry price"
     if abs(entry / price - 1) > max_gap:
         return f"entry ${entry:,.2f} is more than {max_gap:.0%} from the price ${price:,.2f}"
     if action == "sell":
         return None if held > 0 else "it said sell, but you don't own any shares (this terminal doesn't short)"
-    if not all(isinstance(x, (int, float)) for x in (stop, target)):
+    if not all(finite(x) for x in (stop, target)):
         return "a buy needs both a stop and a target"
     if not 0 < stop < entry < target:
         return f"the stop (${stop:,.2f}) must be below the entry and the target (${target:,.2f}) above it"
@@ -150,6 +176,33 @@ def suggest(prompt, price, held, max_gap, model="haiku", calls_per_hour=30, time
     """Ask for one trade idea and check it in code. Returns the suggestion with prices in cents; raises
     CoachError when it fails the checks, so an unsafe idea never reaches the screen or the ticket."""
     s = _run(prompt, SUGGEST_SCHEMA, model, calls_per_hour, timeout)
+    return validated(s, price, held, max_gap)
+
+
+def decode(raw, schema=SUGGEST_SCHEMA):
+    try:
+        if not isinstance(raw, str) or len(raw) > 12000:
+            raise ValueError
+        obj = json.loads(raw)
+        if not isinstance(obj, dict) or set(obj) != set(json.loads(schema)["required"]):
+            raise ValueError
+        if not isinstance(obj["answer"], str) or not obj["answer"].strip():
+            raise ValueError
+    except (ValueError, RecursionError):
+        raise CoachError("Use one complete JSON object matching the requested fields.") from None
+    if obj.get("on_topic") is not True:
+        raise OffTopic(OFF_TOPIC)
+    return obj
+
+
+def validated(s, price, held, max_gap):
+    if any(s.get(field) is not None and not finite(s[field]) for field in ("entry", "stop", "target")):
+        raise CoachError("Prices must be finite numbers or null")
+    if s.get("confidence") not in ("low", "medium", "high"):
+        raise CoachError("Invalid confidence")
+    for field in ("entry", "stop", "target"):
+        if finite(s.get(field)):
+            s[field] = round(float(s[field]), 2)
     problem = check_suggestion(s, price, held, max_gap)
     if problem:
         raise CoachError(f"The AI's idea failed the safety checks ({problem}), so it isn't shown. Try again.")
@@ -162,10 +215,15 @@ def ticket_fill(s, equity, held, max_position_pct):
     """Order ticket values for a suggestion. Size is set in code: a buy risks at most RISK_PER_TRADE of
     equity if the stop hits and stays inside the position cap; a sell sells what you hold."""
     if s["action"] == "sell":
+        if held < 1:
+            raise CoachError("No whole shares available to sell.")
         return {"side": "sell", "qty": int(held), "limit": s["entry"]}
     by_risk = RISK_PER_TRADE * equity / (s["entry"] - s["stop"])
     by_cap = max_position_pct * equity / s["entry"] - held
-    return {"side": "buy", "qty": max(1, int(min(by_risk, by_cap))), "limit": s["entry"],
+    size = math.floor(min(by_risk, by_cap))
+    if size < 1:
+        raise CoachError("No whole share fits the available position and risk limits.")
+    return {"side": "buy", "qty": size, "limit": s["entry"],
             "stop": s["stop"], "target": s["target"]}
 
 
@@ -263,11 +321,10 @@ def explain_chart_prompt(symbol, facts, chart="daily"):
             "Don't tell me to buy or sell.")
 
 
-def suggest_prompt(symbol, facts, chart, held, max_gap, my_call, my_reason):
+def suggest_prompt(symbol, facts, chart, held, max_gap):
     trader = "a swing trader (holding days to weeks)" if chart == "daily" else "a day trader (out by the close)"
     return (f"Read these indicators for {symbol} on the {chart} chart and suggest one paper trade for a beginner "
             f"who trades like {trader}, or say wait.\n\n{facts}\n\nI own {held:g} shares of {symbol}.\n\n"
-            f"My own call, made before seeing yours: {my_call}, because {fence(my_reason)}\n\n"
             "Rules for your JSON answer:\n"
             f"- action buy: entry is a limit price at most {max_gap:.0%} from the last close. stop is below the entry "
             "where the idea is proven wrong (just under support, or about 1.5 to 2 ATR away). target is above the "
@@ -275,10 +332,9 @@ def suggest_prompt(symbol, facts, chart, held, max_gap, my_call, my_reason):
             "makes a sensible target).\n"
             "- action sell: only if I own shares; entry is the price to sell at; stop and target are null.\n"
             "- action wait: entry, stop and target are null. Waiting is a good answer when the indicators disagree.\n"
-            "- confidence: low, medium or high, from how many indicators agree.\n"
-            "- answer: at most 150 words. Start with one or two sentences on where you agree or differ with my "
-            "call and why, judging my reasoning, not just my conclusion. Then name the indicators that drove the idea and what would prove it wrong, "
-            "explaining any term in a few words. Say it's an idea to check, not a sure thing.")
+            "- confidence: low, medium or high. Treat correlated price indicators as one source of evidence.\n"
+            "- answer: at most 150 words. Explain the strongest evidence against your own view. "
+            "Name the indicators that drove the idea and what would prove it wrong, explaining any term in a few words. Say it's an idea to check, not a sure thing.")
 
 
 def check_trade_prompt(order_text, reason, facts):
@@ -296,7 +352,7 @@ def review_trade_prompt(entry, since_text):
     extras = [f"stop-loss ${entry['stop_loss']:,.2f}" if entry.get("stop_loss") else "",
               f"take-profit ${entry['take_profit']:,.2f}" if entry.get("take_profit") else ""]
     order += "; " + ", ".join(e for e in extras if e) if any(extras) else "; no stop-loss or take-profit"
-    return (f"Review a trade I made, so I learn from it.\n\nTrade: {order}\nStatus: {entry.get('status')}\n"
+    return (f"Review this paper decision. Only confirmed fills are executions.\n\nTrade: {order}\nStatus: {entry.get('status')}\n"
             f"My reason at the time: {fence(entry.get('reason'))}\n\nWhat the price did since:\n{since_text}\n\n"
             "Tell me: was the reasoning sound given what happened? Did my exits (or lack of them) make sense? "
             "What would you do differently, and what's one lesson to take into my next trade? "
@@ -307,9 +363,15 @@ def since_facts(df, entry):
     """How the price moved after a journal entry's time, from daily bars."""
     if df.empty:
         return "No price data available."
-    after = df[df["date"] >= str(entry.get("time", ""))[:10]]
+    import pandas as pd
+    when = pd.to_datetime(entry.get("filled_at") or entry.get("time"), utc=True, errors="coerce")
+    if pd.isna(when):
+        return "No valid timestamp."
+    day = when.tz_convert("America/New_York").tz_localize(None).normalize()
+    # A daily high or low from the decision day could have preceded the trade.
+    after = df[df["date"] > day]
     if after.empty:
         return "No price data since the trade yet."
     start, now = entry.get("price") or after["close"].iloc[0], after["close"].iloc[-1]
-    return (f"Days since: {len(after)}. Close now: ${now:,.2f} ({now / start - 1:+.1%} from the trade price). "
+    return (f"Days since: {len(after)}. Close now: ${now:,.2f} ({now / start - 1:+.1%} from the reference price). "
             f"Highest since: ${after['high'].max():,.2f}. Lowest since: ${after['low'].min():,.2f}.")

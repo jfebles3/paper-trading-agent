@@ -5,6 +5,7 @@ no flag or environment variable that points this at a real-money account.
 """
 import json
 import os
+import math
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
@@ -13,6 +14,17 @@ from urllib.error import HTTPError
 PAPER_URL = "https://paper-api.alpaca.markets"
 DATA_URL = "https://data.alpaca.markets"
 KEYS = ("ALPACA_API_KEY_ID", "ALPACA_API_SECRET_KEY")
+
+
+class Rejected(RuntimeError):
+    """A definitive, non-transient client error from the paper service."""
+
+
+def order_state(o):
+    return {"order_id": o["id"], "broker_status": o["status"],
+            "filled_qty": float(o.get("filled_qty") or 0),
+            "filled_price": float(o["filled_avg_price"]) if o.get("filled_avg_price") else None,
+            "filled_at": o.get("filled_at")}
 
 
 class AlpacaPaper:
@@ -44,7 +56,8 @@ class AlpacaPaper:
             hint = ""
             if e.code == 401 or "forbidden" in detail.lower():
                 hint = " Check that .env has your Alpaca PAPER trading keys."
-            raise RuntimeError(f"Alpaca returned {e.code}: {detail or e.reason}.{hint}") from None
+            error = Rejected if e.code in (400, 401, 403, 422) else RuntimeError
+            raise error(f"Alpaca returned {e.code}: {detail or e.reason}.{hint}") from None
 
     def account(self):
         a = self._call("GET", f"{PAPER_URL}/v2/account")
@@ -70,7 +83,7 @@ class AlpacaPaper:
         """Orders sent but not filled yet. qty is what's left to fill."""
         return [{
             "id": o["id"], "symbol": o["symbol"], "side": o["side"], "type": o["type"],
-            "qty": float(o["qty"] or 0) - float(o.get("filled_qty") or 0),
+            "qty": float(o["qty"]) - float(o.get("filled_qty") or 0),
             "limit_price": float(o["limit_price"]) if o.get("limit_price") else None,
             "stop_price": float(o["stop_price"]) if o.get("stop_price") else None,
             "status": o["status"], "submitted_at": o["submitted_at"],
@@ -93,24 +106,36 @@ class AlpacaPaper:
         days = count // self.BARS_PER_DAY[timeframe] * 2 + 5
         resp = self._call("GET", f"{DATA_URL}/v2/stocks/{symbol}/bars", {
             "timeframe": timeframe, "start": (date.today() - timedelta(days=days)).isoformat(),
-            "limit": count, "sort": "desc", "feed": "iex",
+            "limit": count, "sort": "desc", "feed": "iex", "adjustment": "split",
         })
         bars = resp.get("bars") or []
         return [{"date": b["t"][:10] if timeframe == "1Day" else b["t"], "open": b["o"], "high": b["h"],
                  "low": b["l"], "close": b["c"], "volume": b["v"]} for b in reversed(bars)]
 
-    def latest_price(self, symbol):
+    def latest_price(self, symbol, *, require_recent=False):
         resp = self._call("GET", f"{DATA_URL}/v2/stocks/{symbol}/trades/latest", {"feed": "iex"})
-        return float(resp["trade"]["p"])
+        if require_recent:
+            timestamp = datetime.fromisoformat(resp["trade"]["t"].replace("Z", "+00:00"))
+            if timestamp.tzinfo is None or not -5 <= (datetime.now(timezone.utc) - timestamp).total_seconds() <= 120:
+                raise ValueError("No recent trade in the last two minutes. Wait for a fresh price.")
+        price = float(resp["trade"]["p"])
+        if not math.isfinite(price) or price <= 0:
+            raise ValueError("invalid trade price")
+        return price
 
     def news(self, symbol, limit=5):
         resp = self._call("GET", f"{DATA_URL}/v1beta1/news", {"symbols": symbol, "limit": limit})
         return [{"time": n["created_at"], "source": n["source"], "headline": n["headline"],
                  "summary": n.get("summary", "")} for n in resp.get("news", [])]
 
-    def submit_order(self, symbol, side, qty, order_type="market", limit_price=None, stop_loss=None, take_profit=None):
+    def lookup(self, client_order_id):
+        return order_state(self._call("GET", f"{PAPER_URL}/v2/orders:by_client_order_id",
+                                      {"client_order_id": client_order_id}))
+
+    def submit_order(self, symbol, side, qty, order_type="market", limit_price=None, stop_loss=None, take_profit=None, *,
+                     client_order_id):
         """Stop-loss and take-profit make it a bracket order (both) or a one-triggers-other order (one)."""
-        body = {"symbol": symbol, "qty": str(qty), "side": side, "type": order_type, "time_in_force": "day"}
+        body = {"client_order_id": client_order_id, "symbol": symbol, "qty": str(qty), "side": side, "type": order_type, "time_in_force": "day"}
         if order_type == "limit":
             body["limit_price"] = f"{limit_price:.2f}"  # Alpaca rejects sub-penny prices
         if stop_loss or take_profit:
@@ -120,4 +145,4 @@ class AlpacaPaper:
             if take_profit:
                 body["take_profit"] = {"limit_price": f"{take_profit:.2f}"}
         o = self._call("POST", f"{PAPER_URL}/v2/orders", body=body)
-        return {"order_id": o["id"], "broker_status": o["status"]}
+        return order_state(o)

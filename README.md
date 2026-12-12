@@ -4,112 +4,43 @@ Learn to trade stocks with **fake money**. You get real market charts, plain-Eng
 
 It opens in its own window on your Windows PC, like any other app.
 
-## Start here (Windows, no coding needed)
+## Get started on Windows
 
-It takes about 15 minutes the first time.
+1. Extract the project into a folder. Install Python 3.11 or later from [python.org](https://www.python.org/downloads/) with Python on PATH.
+2. Double-click **start.bat**. The first launch needs internet access to install packages.
+3. Select **Open strategy lab** in the sidebar. Compare daily, 5-minute and 15-minute simulations without any keys. Read [the audit](AUDIT.md) before interpreting returns. You can also run a new local CSV.
+4. To practice with a broker, connect **Alpaca paper** keys on the welcome screen. Keep the terminal local. It stores keys in the untracked .env file and activity under logs. The lab starts at $5,000. Broker orders use the account's actual paper equity. Set the desired practice balance at Alpaca separately.
+5. In **Trade**, choose a symbol and timeframe, then record a call and a reason. Review the strongest case against your idea. Check the position size and potential loss, including a gap beyond any stop. Filling the ticket leaves it for your review. Only **Place order** submits a manual trade.
+6. Under **Journal**, select **Sync paper fills** to check what actually filled. A submission is only a request. After an uncertain response, check the client ID at Alpaca and sync before doing anything else. If the request stays unresolved, contact the broker. Keep the local ledger and avoid resending.
 
-1. **Download it.** At the top of this page, click the green **Code** button, then **Download ZIP**. Open the ZIP and drag the `paper-trading-agent-main` folder to your **Documents** folder.
-2. **Install Python** (free) from [python.org/downloads](https://www.python.org/downloads/). On the installer's first screen, tick **Add python.exe to PATH**, then click **Install Now**.
-3. **Start the terminal.** In the folder, double-click **`start.bat`**. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**. The first start installs what it needs (a minute or two), then the terminal opens in its own window and a **Paper Trading Terminal** shortcut appears on your desktop.
-4. **Connect a paper account.** The terminal walks you through it: make a free account at [Alpaca](https://app.alpaca.markets/signup) (no bank details or deposit for paper trading), generate API keys, and paste them in. You get $100,000 of fake money.
-5. **Optional: turn on the AI coach.** It needs a Claude Pro or Max plan and the free Claude Code program. The terminal shows the steps under **Setup** in the sidebar. Everything else works without it.
+## Choose how to get a second opinion
 
-After that, just double-click the desktop shortcut. Close the window to stop it.
+- **Any chat**. In Trade, expand **Use any chat**, copy the prompt to a provider you trust and paste the JSON reply. This shares chart facts and shares held. The program validates prices and sizing separately.
+- **Claude Code**. Without AI_BASE_URL the coach invokes the installed Claude CLI. Authenticate once with `claude auth login`. Choose the model and hourly call cap in config.toml.
+- **Hosted or local chat**. Edit .env alongside start.bat, using .env.example for field names. Set AI_BASE_URL to a trusted HTTPS API base including the version path, AI_MODEL to a supported model and AI_API_KEY if needed. A local [Ollama server](https://docs.ollama.com/api/openai-compatibility) can use `http://localhost:11434/v1`. The coach needs JSON replies. The optional agent requires Chat Completions function calling. Provider features vary.
+- **Financial Modeling Prep**. Set FMP_API_KEY for the optional **Look up company** button under a chart. It sends the symbol to FMP and requests a current profile. Check your [plan and licensing](https://site.financialmodelingprep.com/pricing-plans). Skip this for price-based testing.
 
-### Your first session
+Restart after editing keys. Automated coaching sends selected chart, trade or journal details to the configured service. The agent can also send portfolio data and news. Remote model calls can incur charges even during simulations. Never paste keys into a chat, share .env or expose the terminal to a network.
 
-1. Pick a stock on the **Trade** tab and read the score box above the chart. Open **What do these lines mean?** under the chart.
-2. Make **your call**: buy, sell or wait, and write why in one line.
-3. Press **Compare with the AI**. It tells you where your reasoning holds up and draws its own plan on the chart.
-4. If you want to try it, **Fill the order ticket**, check the numbers, and place a small trade with a stop-loss.
-5. Look at the **Journal** tab over the next days to see how your calls turned out.
+## Developer commands
 
-## What's inside
-
-The **trading terminal** is where you place paper trades yourself: daily, 15-minute and 5-minute charts with moving averages, RSI, support/resistance levels and a signal score that explains itself, the most-used indicators (EMA 9/21, MACD, Bollinger Bands, VWAP), candlestick patterns and a likely-range cone that each show their own hit rate on the chart, a beginner view that keeps the chart to a few of these (Advanced view shows all), **your call first**: you pick buy, sell or wait and say why, then an AI suggestion reads every indicator, says where it agrees with you, draws its plan (entry, stop, target) on the chart and can fill in the order ticket for you to approve, with your calls tracked against the AI's in the journal, a chart that updates every minute while the market is open, an order ticket with stop-loss and take-profit, your positions against SPY, and a journal of every order. Your orders go through the same limits as the agent's.
-
-The terminal has an **AI coach** for beginners. It can explain the chart, check your trade plan before you send it, and review a trade from your journal afterwards. It never places orders. It runs [Claude Code](https://claude.com/claude-code) (`claude -p`) on your Claude Pro or Max subscription, so it needs no API key and costs nothing extra. The numbers it talks about (moving averages, RSI, risk per trade) are computed in code, and the coach explains them.
-
-### The autonomous agent
-
-An AI agent that manages a small stock portfolio on an Alpaca **paper** account (fake money). Claude looks at prices, news and the current portfolio and proposes trades. Plain Python code checks every proposed trade against hard limits before anything gets sent.
-
-The model decides *what it wants to do*. The code decides *what it's allowed to do*.
-
-### How the agent works
-
-```
-Claude (claude-opus-5-5)
-   │  calls tools: get_account, get_positions, get_price_history, get_news
-   │
-   ▼  propose_order(symbol, side, qty, reason)
-guardrails.py ── blocked? ──► reason goes back to Claude, nothing sent
-   │
-   ▼  allowed
-Alpaca paper API ──► order logged to logs/decisions.jsonl
-```
-
-| File | What it does |
-|---|---|
-| `agent.py` | The tool-calling loop, tool definitions, logging, CLI |
-| `start.bat`, `app.py` | Double-click launcher: installs on first run, opens the terminal in its own window |
-| `terminal.py` | The trading terminal (Streamlit), including the first-run setup screen |
-| `coach.py` | The AI coach and trade suggestions: builds the questions from computed facts, asks Claude Code, and checks every suggestion in code |
-| `config.toml` | The limits: watchlist, position cap, orders per run, daily loss limit. Edit this, not the code |
-| `guardrails.py` | Checks each order against the limits. Pure functions, no network |
-| `broker.py` | Tiny Alpaca client (standard library only), hard-coded to the paper URL |
-| `indicators.py` | Moving averages, RSI, MACD, Bollinger Bands, VWAP, ATR, support/resistance, candle patterns, the likely range and the signal score. Tests check none of them uses future prices |
-| `test_agent.py`, `test_terminal.py`, `test_coach.py` | Offline tests for the limits, the agent loop and the terminal, using a fake broker and a fake model |
-
-### Guardrails
-
-Defaults below; change them in `config.toml`.
-
-| Rule | Limit |
-|---|---|
-| Symbols | Watchlist only: AAPL, MSFT, NVDA, AMZN, GOOGL, META, SPY, QQQ |
-| Position size | Any one symbol at most 10% of equity |
-| Orders per run | 3 (agent only) |
-| Market hours | No market orders while the market is closed (a limit order can wait for the open) |
-| Open orders | Orders that haven't filled yet count toward the position cap and the shares you can sell |
-| Short selling | Not allowed. Sells must be shares you already own |
-| Stop-loss / take-profit | Buys only. Stop must be below the entry price, take-profit above |
-| Daily loss | No new buys once equity is down 2% from yesterday's close (sells still allowed) |
-| Account | Paper only. The trading URL is a constant, so there's no setting that switches to real money |
-
-Blocked orders aren't errors. The reason goes back to the model so it can adjust, and the attempt is still logged.
-
-## For developers
-
-The terminal is a Streamlit app (`terminal.py`); `start.bat` runs `app.py`, which shows it in a desktop window with [pywebview](https://pywebview.flowrl.com) (Microsoft Edge WebView2) instead of a browser. The repo also has an autonomous agent (`agent.py`) that uses the paid Claude API.
-
-### Manual setup
-
-Needs Python 3.11 or newer.
-
-1. Make a free [Alpaca](https://alpaca.markets) account and create **paper trading** API keys.
-2. For the coach: install [Claude Code](https://claude.com/claude-code) and run `claude auth login` once with your Claude subscription. Pick the model in `config.toml` (`haiku` is fastest and uses the least of your plan).
-3. For the agent only: sign in to the Claude API with `ant auth login`, or set `ANTHROPIC_API_KEY`. The agent uses the paid API, not your subscription.
-4. Install and configure:
+Run from the project folder with its virtual environment active.
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-copy .env.example .env   # then paste your Alpaca paper keys into .env
+python -m unittest -q
+python -m streamlit run terminal.py --server.address 127.0.0.1
+python agent.py --dry-run
+python agent.py --provider compatible --dry-run
+python audit_run.py --fetch
 ```
 
-### Run
+The command-line agent simulates by default. Only the explicit `--submit-paper` option allows it to submit paper orders. The Anthropic option uses its own API credentials and supports ANTHROPIC_MODEL. Neither command runs a fixed lab strategy. Models choose whether to use the tools. There is no live endpoint switch.
 
-```powershell
-python app.py               # the trading terminal in its own window
-streamlit run terminal.py   # the same terminal in your browser
-python agent.py --dry-run   # checks orders against the limits but doesn't send them
-python agent.py             # sends allowed orders to the paper account
-python -m unittest -v       # offline tests, no keys needed
-```
+The audit command requests missing public snapshots into logs/history and builds logs/results.json plus CSV ledgers. Historical intraday availability expires. Use the retained local snapshots for the exact study. The lab displays the archived evidence.json and keeps your uploaded simulations separate.
 
-Each agent run costs a few cents of Claude API usage. The terminal and its coach cost nothing extra; each coach answer counts toward your Claude plan's usage limits. Every order (yours or the agent's, allowed or blocked) and each agent run's summary are appended to `logs/decisions.jsonl`, which the terminal's Journal tab shows.
+## Limits
+
+Edit config.toml and restart to change limits. The defaults are eight watchlist symbols, whole shares, long only, 10% of equity per symbol at order checks, a daily 2% buy cutoff, and three orders per agent run. Manual orders are checked individually. Resting orders can still fill later. Quotes, gaps, existing positions and protection that expires can change actual exposure.
 
 ## How this was built
 

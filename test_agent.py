@@ -264,7 +264,7 @@ class FakeBroker:
     def market_open(self): return self.is_open
     def positions(self): return {}
     def open_orders(self): return list(self.orders)
-    def latest_price(self, symbol): return 200.0
+    def latest_price(self, symbol, *, require_recent=False): return 200.0
     def news(self, symbol): return []
     def portfolio_history(self, period): return []
     def cancel_order(self, order_id): self.orders = [o for o in self.orders if o["id"] != order_id]
@@ -277,7 +277,8 @@ class FakeBroker:
         return [{"date": d, "open": 199.0, "high": 202.0, "low": 198.0, "close": 200.0 + i % 3, "volume": 1000}
                 for i, d in enumerate(dates)]
 
-    def submit_order(self, symbol, side, qty, order_type="market", limit_price=None, stop_loss=None, take_profit=None):
+    def submit_order(self, symbol, side, qty, order_type="market", limit_price=None, stop_loss=None, take_profit=None,
+                     *, client_order_id):
         self.submitted.append((symbol, side, qty))
         return {"order_id": "fake-1", "broker_status": "accepted"}
 
